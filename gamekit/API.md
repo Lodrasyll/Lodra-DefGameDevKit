@@ -1,19 +1,19 @@
-# GameKit 公共 API 契约——0.6
+# GameKit 公共 API 契约——1.x
 
-本文定义 `0.6.x` 发布线中受支持的模块表面和跨模块不变量。精确参数名与返回值已经用 LuaCATS 标注在源码中；本文重点说明消费者可以依赖哪些入口，以及仅看函数签名无法表达的生命周期和所有权语义。
+本文定义整个 `1.x` major 发布线中受支持的模块表面和跨模块不变量。精确参数名与返回值已经用 LuaCATS 标注在源码中；本文重点说明消费者可以依赖哪些入口，以及仅看函数签名无法表达的生命周期和所有权语义。
 
 ## 稳定性层级
 
 | 层级 | 含义 | 示例 |
 |---|---|---|
-| 公共 API | 在 `0.6.x` patch 间兼容；1.0 前的破坏性变更必须通过有记录的 minor release | `gamekit.game`、State、Save、Scene、Narrative facade、Sequence、Audio、Camera、Screen、Interaction、FX |
+| 公共 API | 在整个 `1.x` major 内向后兼容；不兼容变更必须进入 `2.0.0` 或更高 major | `gamekit.game`、State、Save、Scene、Narrative facade、Sequence、Audio、Camera、Screen、Interaction、FX |
 | 扩展 SPI | 支持 adapter/command 扩展，但实现者必须遵循完整协议 | service descriptor、Narrative command handler、Scene transition adapter、GUI/Camera/FX bridge |
 | 工具 API | Editor/CI 契约与运行时分别版本化 | `gamekit.editor.*`、HTTP `bridge_version`、Python validator |
 | 内部/参考 | 如果没有公共调用路径依赖，可以不要求应用迁移而改变 | 测试模块、demo benchmark driver、Render Target handle 布局、生成 Story Database 的文本格式 |
 
 `/main/`、`/game/`、`/input/` 和 `/assets/` 下的路径属于宿主/参考内容，不属于 GameKit API。
 
-机器可读的 [`API_BASELINE.json`](./API_BASELINE.json) 为 `0.6.x` 锁定 33 个公共/SPI 模块和 259 个导出符号。`python tools/validate_public_api.py` 与 release packager 会拒绝缺失模块或符号，防止意外重命名/删除被静默发布。允许增加导出。更新或删除 baseline 条目必须遵循 `LIBRARY.md`、`MIGRATING.md` 和 `CHANGELOG.md` 的版本与弃用流程；只修改 snapshot 不构成合法的兼容性流程。
+机器可读的 [`API_BASELINE.json`](./API_BASELINE.json) 为整个 `1.x` 锁定 33 个公共/SPI 模块和 259 个导出符号。`python tools/validate_public_api.py` 与 release packager 会拒绝发布线不匹配、模块缺失或符号缺失，防止意外重命名/删除被静默发布。允许以向后兼容方式增加导出。更新或删除 baseline 条目必须遵循 `LIBRARY.md`、`MIGRATING.md` 和 `CHANGELOG.md` 的 major 版本与弃用流程；只修改 snapshot 不构成合法的兼容性流程。
 
 ## Package 版本
 

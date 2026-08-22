@@ -1,9 +1,9 @@
 local M = {}
 
-M.MAJOR = 0
-M.MINOR = 6
+M.MAJOR = 1
+M.MINOR = 0
 M.PATCH = 0
-M.STRING = "0.6.0"
+M.STRING = "1.0.0"
 M.API_LEVEL = 1
 
 ---@param required_major number

@@ -13,6 +13,39 @@
 7. 加载每个受支持 schema version 的代表性存档，验证迁移后不变量。
 8. 把 dependency URL、变更的宿主文件和更新后的 save fixture 一起提交。
 
+## 从 0.6.0 升级到 1.0.0
+
+### 依赖与版本检查
+
+把 GameKit 依赖更新为不可变的 `1.0.0` Release 资产，并保持 Lang 5、Orthographic 3.6.3、Tweener 6 以及可选 Event 21/Druid 1.2.6 的显式依赖不变：
+
+```ini
+dependencies#0 = https://github.com/Lodrasyll/Lodra-DefGameDevKit/releases/download/1.0.0/gamekit-1.0.0.zip
+```
+
+运行时检查改为：
+
+```lua
+local version = require("gamekit.version")
+
+assert(version.STRING == "1.0.0")
+assert(version.is_compatible(1, 0))
+```
+
+`is_compatible(0, 6)` 会按设计返回 `false`，因为它检查的是 package major/minor，而不是“1.0 是否包含 0.6 的功能”。1.0 没有删除 0.6 已记录的公共符号，但消费者必须显式接受新的稳定 major 契约。
+
+### 公共 API 与存档
+
+- 33 个公共/SPI 模块和 259 个导出符号现在冻结为整个 `1.x` major 的兼容基线。
+- 1.0 不删除、重命名或改变 0.6 已记录公共入口的基本语义。
+- Save schema 仍为 `1`；本次 package 升级不需要存档 payload migration。
+- `gamekit_version` 仅是诊断/元数据，不得替代 Save `schema_version`。
+- 任何未来的不兼容公共 API、SPI 或持久化数据变更必须进入新的 major 版本，并遵循至少一个 minor 的弃用周期。
+
+### 许可证与发布物
+
+1.0 发布 ZIP 新增根 `LICENSE.md`，GameKit 本体采用 MIT License。消费者分发源代码或二进制时仍须分别履行 `THIRD_PARTY_NOTICES.md` 中列出的上游依赖义务。打包门禁现在会拒绝许可证缺失、多个根许可证、版本组成字段漂移或 API major 不匹配。
+
 ## 从 0.5.x 升级到 0.6.0
 
 ### Library 导出

@@ -22,6 +22,9 @@ This repository is a **Defold** game project. The project root is the folder con
 - **Demo game content**: `game/`
   - Contains the Title GUI/collection, Scene A/Scene B proxy worlds, Orthographic camera instances, reusable photo/NPC/door interactions, `game/audio/` demo Sound resources, `game/fx/` Scene B demo character resources, the demo narrative story and English locale data.
   - `game/generated/story_database.lua` is deterministic Editor-tool output; rebuild it after adding/removing Story or Dialogue data. `game/shaders/editor_template_example.*` is the compile-validated mirror of Create Sprite Shader Material output.
+- **Independent consumer project**: `E:\EmptyProJTest`
+  - This sibling workspace is the single local minimal Defold project for release-URL consumption, fresh-process runtime, benchmark composition and minimum-size A/B checks. It points at the canonical `1.0.0` release URL in source; local validators replace that URL only in a temporary copy, while CI generates an equivalent temporary consumer because this external directory is not part of the repository.
+  - Its nested `.deps/`, `.internal/`, `build/` and `.editor_settings` are generated/ignored. The former repository-root `tests/` fixture has been removed and must not be recreated.
 - **Assets**: `assets/`
   - `assets/app_icons/` contains the macOS `.icns` and Windows `.ico` application icons.
   - `assets/fonts/` contains `Unbounded-ExtraBold.ttf` and its Defold font resource `Unbounded-ExtraBold-50.font`.
@@ -33,14 +36,14 @@ This repository is a **Defold** game project. The project root is the folder con
 - **Agent tooling**: `.agents/`
   - Contains the project-specific skills and their helper scripts.
 - **Editor hooks, offline validation and release tooling**: `hooks.editor_script`, `tools/validate_gamekit.py`, `tools/package_gamekit.py`, `tools/verify_library_consumer.py`
-  - The root hook delegates build/bundle validation and target lifecycle to `gamekit.editor.hooks`. The Python 3.11-compatible CLI is the Editor-independent CI gate; run all seven current tests with `python -m unittest tools.test_validate_gamekit tools.test_package_gamekit -v`. `dist/` is generated/ignored release output.
+  - The root hook delegates build/bundle validation and target lifecycle to `gamekit.editor.hooks`. The Python 3.11-compatible CLI is the Editor-independent CI gate; run all current tests with `python -m unittest discover -s tools -p "test_*.py" -v`. `dist/` is generated/ignored release output.
 
 The following conventional folders do **not** exist yet: `screens/` and `popups/`. Title navigation intentionally uses the existing GameKit Scene Registry instead of Monarch. If Monarch is introduced later, place screens under `screens/<screen_name>/` and popups under `popups/<popup_name>/`.
 
 ## Current `game.project` settings
 
 - **Project title**: `DefGameDevKit`
-- **Project/GameKit release line**: `0.6.0`; `[library] include_dirs = gamekit` exports only the collision-resistant GameKit namespace.
+- **Project/GameKit release line**: `1.0.0`; `[library] include_dirs = gamekit` exports only the collision-resistant GameKit namespace.
 - **Bootstrap collection**: `/main/main.collectionc`
 - **Render pipeline**: `/gamekit/render/gamekit.renderc`; it preserves the default camera/world/GUI predicates and bypasses the Render Target pass when neither post effects nor lighting are active.
 - **Diagnostics**: `[gamekit] integration_test = 0`, `fx_benchmark = 0` and `library_benchmark = 0` are the normal defaults. FX benchmark runs a three-profile Defold Profiler sample after the vertical slice; Library benchmark measures reference-composition initialization CPU/Lua heap/process memory. Restore every opt-in to `0` after measurement. Evidence and limitations live in `gamekit/fx/README.md` and `gamekit/BENCHMARKS.md` and must not be generalized to unmeasured hardware.

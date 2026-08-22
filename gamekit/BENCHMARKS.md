@@ -16,16 +16,16 @@
 
 Engine、shader、资源布局或代表性场景发生变化后，受影响的 baseline 在重新测量前视为失效。
 
-## 发布包 baseline——0.6.0
+## 发布包 baseline——1.0.0
 
-确定性 Defold dependency archive 由 `python tools/package_gamekit.py` 生成。它只包含 `game.project`、changelog 和导出的 `/gamekit/` tree，不包含宿主 demo 内容和源资产。
+确定性 Defold dependency archive 由 `python tools/package_gamekit.py` 生成。它只包含 `game.project`、changelog、MIT `LICENSE.md` 和导出的 `/gamekit/` tree，不包含宿主 demo 内容和源资产。
 
-当前 `0.6.0` 源码规模：
+当前 `1.0.0` 源码规模：
 
 - `/gamekit/` 下 75 个文件；
 - 49 个 Lua/runtime/editor script，约 290 KB；
 - 8 个 Render/Shader/Material/Model 文件，约 24 KB；
-- release ZIP 共 77 个 entry；精确压缩字节数与 SHA-256 由打包命令输出，并记录在归档外的主总纲和正式发布记录中。
+- release ZIP 共 78 个 entry；精确压缩字节数与 SHA-256 由打包命令输出，并记录在归档外的主总纲和正式发布记录中。
 
 打包命令会输出精确 byte count 和 byte-level SHA-256。重现性测试分别构建两个 archive，并要求逐字节相同；不允许 timestamp、文件系统排序或 permission 漂移。Archive 有意不嵌入自身 hash，否则会形成自引用。正式发布必须在外部 release record 和仓库级主证据中记录最终 tag tree 的 hash，而不是写进 archive 本身。
 
@@ -33,15 +33,15 @@ Engine、shader、资源布局或代表性场景发生变化后，受影响的 b
 
 ## 最小编译消费者 A/B——Windows headless
 
-记录日期 2026-08-22；Defold/Bob 1.13.1（`574678c`）、`x86_64-win32` headless。`tools/verify_library_size.py` 创建同一个 320×180 空白消费者的两个副本，两者使用相同 built-in Bootstrap/input 和三个 core dependency URL，分别执行 resolve、build、bundle 和 runtime marker：
+记录日期 2026-08-23；Defold/Bob 1.13.1（`574678c`）、`x86_64-win32` headless。`tools/verify_library_size.py` 创建同一个 320×180 空白消费者的两个副本，两者使用相同 built-in Bootstrap/input 和三个 core dependency URL，分别执行 resolve、build、bundle 和 runtime marker：
 
 - A 不 require 任何 GameKit 模块，只安排进程退出；
-- B 加载 `gamekit.version` 与 `gamekit.core.event`，创建/发出一次 event，验证版本 `0.6.0` 后退出。
+- B 加载 `gamekit.version` 与 `gamekit.core.event`，创建/发出一次 event，验证版本 `1.0.0` 后退出。
 
 | 产物范围 | Baseline A | 最小 GameKit B | 增量 |
 |---|---:|---:|---:|
-| Defold resource archive（`.arcd + .arci + .dmanifest`） | 45,387 B | 49,208 B | **3,821 B** |
-| 完整 bundle file tree | 8,859,634 B | 8,863,609 B | **3,975 B** |
+| Defold resource archive（`.arcd + .arci + .dmanifest`） | 45,387 B | 49,204 B | **3,817 B** |
+| 完整 bundle file tree | 8,859,634 B | 8,863,606 B | **3,972 B** |
 
 这组数据隔离了指定目标上最小、已证实的 package/runtime 入口成本。它不测量全部 13 项 service、可选 Druid/Event native-extension engine code、Renderer 资源或生产游戏的可达资源图。Engine、compiler、dependency、public core 或 archive layout 变化后必须重跑 A/B。
 
@@ -61,13 +61,13 @@ Engine、shader、资源布局或代表性场景发生变化后，受影响的 b
 [GameKit][LibraryBenchmark] version=... services=13 init_cpu_ms=... lua_before_kb=... lua_after_kb=... lua_delta_kb=... memory_before_bytes=... memory_after_bytes=... memory_delta_bytes=...
 ```
 
-锁定 Windows baseline 记录于 2026-08-22：Defold/Bob 1.13.1（`574678c`）、x86_64 headless variant、Windows 10 19045、Ryzen 7 3700X。验证器从 release ZIP 创建一个独立消费者，并将 executable 作为 10 个全新进程启动。10/10 均输出恰好一个有效 marker 并成功退出：
+锁定 Windows baseline 于 2026-08-23 使用 `1.0.0` 发布候选重测：Defold/Bob 1.13.1（`574678c`）、x86_64 headless variant、Windows 10 19045、Ryzen 7 3700X。验证器从 release ZIP 创建一个独立消费者，并将 executable 作为 10 个全新进程启动。10/10 均输出恰好一个有效 marker 并成功退出：
 
 | 指标 | 中位数 | 最小值 | 最大值 |
 |---|---:|---:|---:|
 | 13-service 初始化 CPU | 2.000 ms | 1.000 ms | 2.000 ms |
-| Lua heap 增量 | 466.551 KB | 463.389 KB | 470.377 KB |
-| Process memory 增量 | 845,824 B | 839,680 B | 851,968 B |
+| Lua heap 增量 | 465.076 KB | 434.236 KB | 470.186 KB |
+| Process memory 增量 | 839,680 B | 806,912 B | 892,928 B |
 
 精确命令：`python tools/verify_library_benchmark.py --bob-classpath <Defold-1.13.1-editor-jar> --java <Defold-Java> --samples 10`。正常配置保持 `library_benchmark = 0`；该证据由专用 fixture 拥有，不属于宿主 Bootstrap。
 

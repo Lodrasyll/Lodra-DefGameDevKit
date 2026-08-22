@@ -10,10 +10,10 @@
 | Defold Bob + HTML5/WASM | 1.13.1 | 通过 | Debug `wasm-web` bundle 在 Chromium 中完整运行纵向切片与三档 FX profile；Engine/shader console 无 warning/error。 |
 | 独立 Library 消费者 + Windows headless | 1.13.1 (`574678c`) | 通过 | 第二项目解析生成的 release ZIP 和三个显式 core 依赖，完成 build/bundle，在全新进程中执行 Foundation save fixture 并输出 runtime smoke marker。 |
 | 独立 Library 消费者 + Windows debug/release | 1.13.1 (`574678c`) | 环境阻塞 | 两个 bundle 均能构建，但 Engine 在 Lua 执行前于 `script_crash.cpp` assertion。其他条件相同且**不含 GameKit**的 baseline 在两种 variant 中也复现，证明触发源不是 GameKit。 |
-| 可选 Druid/Event native-extension 消费者 | 1.13.1 (`574678c`) | 未验证 | Custom headless engine 启动遇到同一个 Lua 前 assertion；可选 adapter 的 runtime 证据仍待完成。 |
-| 独立 release-ZIP 跨目标 bundle | 1.13.1 (`574678c`) | 部分通过 | Bob release build-only 已通过 `x86_64-linux`、`arm64-linux`、`x86_64-macos`、`arm64-macos` 和 `wasm-web`。Android/iOS bundler 的环境失败见下表；只有已有 Windows/HTML5 行具备 runtime 证据。 |
+| 可选 Druid/Event native-extension 消费者 | 1.13.1 (`574678c`) | Build 通过 / Runtime 环境阻塞 | 独立消费者已显式解析 Event 21 与 Druid 1.2.6，并成功编译 `gamekit.ui.druid_adapter`。Custom headless engine 启动时仍在 GameKit Lua 之前遇到与 graphical baseline 相同的 assertion，因此不能把 build 结果冒充 runtime 证据。 |
+| 独立 release-ZIP 跨目标 bundle | 1.13.1 (`574678c`) | Build 通过 | 同一 `1.0.0` 发布树已通过 `x86_64-linux`、`arm64-linux`、`x86_64-macos`、`arm64-macos`、`wasm-web`、Android arm64 AAB，以及 iOS x86_64/arm64 unsigned IPA。iOS 在 Windows 上只使用仓库内受限 `cp`/`zip` 兼容工具补足 Bob 1.13.1 的主机命令假设；目标 runtime 仍按平台分别列示。 |
 | Editor Script API | 1.13.1 | 通过 | 已执行 command、lifecycle hook、preference、内存资源文本、十二条 HTTP route 和 `/openapi.json`。该 API 为 experimental，升级 Engine 后必须重测。 |
-| Python 离线工具 | 契约：3.11+；实测：3.14.7 | 通过 | 十二项内容/package/API/benchmark-parser 单测通过；源码采用 Python 3.11 语言和标准库契约。 |
+| Python 离线工具 | 契约：3.11+；实测：3.14.7 | 通过 | 十四项内容/package/API/benchmark-parser 单测通过；源码采用 Python 3.11 语言和标准库契约。 |
 
 ## 目标平台
 
@@ -23,8 +23,8 @@
 | HTML5 `wasm-web` | 通过 | 通过 | 已在 Chromium 证明兼容和 quality switching；受 VSync 限制的结果不是通用 GPU 基准。 |
 | Linux x86_64/arm64 | 通过 | 未验证 | 两种架构的独立消费者 release bundle 均通过；当前没有 Linux runtime。 |
 | macOS x86_64/arm64 | 通过 | 未验证 | 两种架构的独立消费者 release bundle 均通过；当前没有 macOS runtime。 |
-| Android armv7/arm64 | 环境阻塞 | 未验证 | arm64 已到 AAB/APK 生成，随后 Windows `bundletool` 无法读取临时 JAR（`AccessDeniedException`）。Device lifecycle、GPU、audio focus、safe area 和存储仍待验证。 |
-| iOS arm64 | 环境阻塞 | 未验证 | Bob 已到 unsigned `.app` 组装，随后需要当前 Windows 主机没有的 Unix `cp` executable。Signing、device lifecycle、audio session、存储和 Metal 仍待验证。 |
+| Android arm64 | 通过（AAB） | 未验证 | 独立消费者以 Bob 官方 `--bundle-format aab` 成功生成发布 AAB。当前 Windows 环境继续派生 Universal APK 时仍可能遇到 bundletool 临时 JAR `AccessDeniedException`；AAB build 通过不替代设备安装、生命周期、GPU、audio focus、safe area 和存储验证。 |
+| iOS x86_64/arm64 | 通过（unsigned IPA） | 未验证 | 两种架构均完成 unsigned IPA。Windows 验证器在临时目录构建只支持 Bob 所需 `cp -r` 与 `zip -qr` 的受限兼容工具，不修改系统 PATH；签名、真实设备/模拟器 lifecycle、audio session、存储和 Metal 仍待验证。 |
 | Console | 当前范围外 | 当前范围外 | 需要平台访问权限与单独兼容计划。 |
 
 ## 锁定依赖矩阵

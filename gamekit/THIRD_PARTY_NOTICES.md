@@ -1,6 +1,6 @@
 # GameKit 第三方声明
 
-GameKit `0.6.0` 在参考项目的 `game.project` 中声明以下锁定 release 的 Defold Library 依赖。它们由 Defold/Bob 下载，**不会复制进 GameKit release ZIP**。Defold 不会从 GameKit 递归解析这些 URL：消费者为已实测 core 声明 Lang、Orthographic、Tweener；只有使用可选 Druid adapter 时才增加 Event、Druid。构建或再分发应用的消费者必须检查并保留精确依赖 archive 提供的许可证材料。
+GameKit `1.0.0` 在参考项目的 `game.project` 中声明以下锁定 release 的 Defold Library 依赖。它们由 Defold/Bob 下载，**不会复制进 GameKit release ZIP**。Defold 不会从 GameKit 递归解析这些 URL：消费者为已实测 core 声明 Lang、Orthographic、Tweener；只有使用可选 Druid adapter 时才增加 Event、Druid。构建或再分发应用的消费者必须检查并保留精确依赖 archive 提供的许可证材料。
 
 | 依赖 | 锁定 archive | 项目许可证 |
 |---|---|---|
@@ -36,6 +36,6 @@ Redistribution and use in source and binary forms, with or without modification,
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-## GameKit 自身许可证状态
+## GameKit 自身许可证
 
-GameKit 尚未选择根 `LICENSE`。因此版权仍归仓库所有者，本仓库目前没有授予一般公众开源许可。公开发布前，所有者必须选择 GameKit 许可证、添加对应根许可证正文，并验证发布渠道保留本声明和全部上游义务。本文件是工程清单，不是法律意见。
+GameKit 由仓库所有者以 MIT License 发布，完整正文位于根 `LICENSE.md`，并由确定性打包器强制收录进每个 release ZIP。MIT 许可允许使用、复制、修改、合并、发布、分发、再许可和销售，但分发的软件或其实质部分必须保留版权声明与许可声明；软件按“原样”提供，不附带担保。GameKit 的 MIT 许可不替代上述第三方依赖各自的许可证义务。本文件是工程清单，不是法律意见。

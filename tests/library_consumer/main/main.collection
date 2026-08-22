@@ -1,6 +1,0 @@
-name: "main"
-instances {
-  id: "bootstrap"
-  prototype: "/main/bootstrap.go"
-}
-scale_along_z: 0

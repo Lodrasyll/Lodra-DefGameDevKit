@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "api_line": "0.6",
-  "policy": "Every listed module and export remains available throughout the 0.6.x line. Removal requires the documented deprecation and versioning process.",
+  "api_line": "1",
+  "policy": "Every listed module and export remains available throughout the 1.x line. Removal or incompatible semantic change requires a new major release and the documented deprecation and migration process.",
   "modules": {
     "gamekit.version": ["API_LEVEL", "MAJOR", "MINOR", "PATCH", "STRING", "is_compatible"],
     "gamekit.game": ["emit", "init", "is_initialized", "off", "on", "service", "shutdown", "start", "update"],

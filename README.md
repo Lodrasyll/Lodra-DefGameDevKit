@@ -4,6 +4,8 @@ Defold GameKit 是一套以真实 Defold 游戏为载体、同时可作为可复
 
 本仓库既是 Library 源码，也是它的集成参考游戏。`/gamekit/` 是唯一导出的 Library 命名空间；`/main/`、`/game/`、`/input/` 和 `/assets/` 用于演示宿主项目应如何组合 GameKit。
 
+`E:\EmptyProJTest` 是与本仓库并列的独立最小 Defold 消费工作区。后续公开 Release URL、显式依赖、全新进程 Runtime、Benchmark 与最小包体 A/B 验收统一复用该项目；仓库根 `tests/` 不再保留重复 fixture。CI 不依赖该本机目录，而是在临时目录生成同契约的最小消费者。
+
 ## 阅读约定与常用术语
 
 为了让设计师、制作人与程序员可以对照同一份文档工作，正文使用中文解释概念，同时保留必须原样输入的英文技术标识。反引号中的名称通常是代码、配置项、资源路径、命令或固定取值，不应自行翻译后再输入 Defold。
@@ -31,12 +33,12 @@ Defold GameKit 是一套以真实 Defold 游戏为载体、同时可作为可复
 - [`gamekit/BENCHMARKS.md`](./gamekit/BENCHMARKS.md)——发布包、运行时与 Renderer 测量结果。
 - [`gamekit/MIGRATING.md`](./gamekit/MIGRATING.md) 与 [`CHANGELOG.md`](./CHANGELOG.md)——升级政策与版本历史。
 - [`gamekit/TROUBLESHOOTING.md`](./gamekit/TROUBLESHOOTING.md)——常见故障诊断。
-- [`gamekit/THIRD_PARTY_NOTICES.md`](./gamekit/THIRD_PARTY_NOTICES.md)——第三方依赖许可证、归属义务与 GameKit 当前的许可证门禁。
+- [`gamekit/THIRD_PARTY_NOTICES.md`](./gamekit/THIRD_PARTY_NOTICES.md)——MIT 主许可证、第三方依赖许可证与归属义务。
 - [`gamekit/editor/README.md`](./gamekit/editor/README.md) 与 [`gamekit/fx/README.md`](./gamekit/fx/README.md)——Editor 工具和 Renderer/FX 专项契约。
 
 ## 当前发布线
 
-当前已实现的 Library 版本为 `0.6.0`。这是一个 1.0 前版本：核心纵向切片、生产工具链、通过 release URL 接入的独立 headless 消费者、全新进程存档 fixture、10 进程 Library 基准、最小编译消费者 A/B 和公共 API 删除门禁均已工作。`1.0.0` 仍被有意保留，直到剩余平台/custom-engine 矩阵、不可变公开发布 URL、仓库所有者选择的许可证和最终硬化标准全部得到证明。精确验收条件见主总纲的 Phase 6。
+当前发布版本为 `1.0.0`。不可变公开资产已发布到 GitHub Release，且已由全新的 `E:\EmptyProJTest` 成功下载并解压；1.x 冻结了 33 个公共/SPI 模块与 259 个导出符号，采用 MIT 许可证，并保留独立 headless 消费者、全新进程存档 fixture、10 进程 Library 基准、最小编译消费者 A/B 和公共 API 删除门禁。已经实测的平台与尚未验证的平台仍必须按 `gamekit/COMPATIBILITY.md` 区分；公开资产可下载不等于所有平台 Runtime、签名和设备能力都已验证。
 
 ## 本地门禁命令
 

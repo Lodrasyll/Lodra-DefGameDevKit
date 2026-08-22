@@ -14,7 +14,13 @@ if str(DEFAULT_PROJECT_ROOT) not in sys.path:
 	sys.path.insert(0, str(DEFAULT_PROJECT_ROOT))
 
 from tools.package_gamekit import build_release_archive, gamekit_version
-from tools.verify_library_consumer import QuietHandler, bob_command, prepare_consumer, run_command
+from tools.verify_library_consumer import (
+	DEFAULT_CONSUMER_PROJECT,
+	QuietHandler,
+	bob_command,
+	prepare_consumer,
+	run_command,
+)
 
 
 BASELINE_MARKER = "[GameKit][LibrarySize] baseline"
@@ -38,7 +44,7 @@ function init(self)
 \tend)
 \tevent.emit(bus, "probe")
 \tassert(delivered == 1)
-\tassert(version.STRING == "0.6.0")
+\tassert(version.STRING == "1.0.0")
 \ttimer.delay(0.1, false, function()
 \t\tprint("{GAMEKIT_MARKER} version=" .. version.STRING)
 \t\tmsg.post("@system:", "exit", {{ code = 0 }})
@@ -130,6 +136,7 @@ def build_probe(
 
 def verify(
 	project_root: Path,
+	consumer_project: Path | None,
 	bob_jar: Path | None,
 	bob_classpath: Path | None,
 	java: Path,
@@ -151,8 +158,8 @@ def verify(
 			archive_url = f"http://127.0.0.1:{server.server_port}/{archive_path.name}"
 			baseline_root = temporary_root / "baseline"
 			gamekit_root = temporary_root / "gamekit_probe"
-			prepare_consumer(project_root, baseline_root, archive_url)
-			prepare_consumer(project_root, gamekit_root, archive_url)
+			prepare_consumer(consumer_project, baseline_root, archive_url)
+			prepare_consumer(consumer_project, gamekit_root, archive_url)
 			configure_probe(baseline_root, include_gamekit=False)
 			configure_probe(gamekit_root, include_gamekit=True)
 			baseline_archive, baseline_bundle = build_probe(
@@ -190,6 +197,9 @@ def verify(
 def main() -> int:
 	parser = argparse.ArgumentParser(description="Measure minimal compiled GameKit consumer overhead.")
 	parser.add_argument("--project-root", type=Path, default=DEFAULT_PROJECT_ROOT)
+	consumer_group = parser.add_mutually_exclusive_group()
+	consumer_group.add_argument("--consumer-project", type=Path)
+	consumer_group.add_argument("--generate-consumer", action="store_true")
 	bob_group = parser.add_mutually_exclusive_group(required=True)
 	bob_group.add_argument("--bob-jar", type=Path)
 	bob_group.add_argument("--bob-classpath", type=Path)
@@ -199,8 +209,12 @@ def main() -> int:
 	args = parser.parse_args()
 	java = args.java if args.java.is_absolute() else Path(shutil.which(str(args.java)) or args.java)
 	try:
+		consumer_project = None
+		if not args.generate_consumer:
+			consumer_project = (args.consumer_project or DEFAULT_CONSUMER_PROJECT).resolve()
 		verify(
 			args.project_root.resolve(),
+			consumer_project,
 			args.bob_jar.resolve() if args.bob_jar is not None else None,
 			args.bob_classpath.resolve() if args.bob_classpath is not None else None,
 			java.resolve(),

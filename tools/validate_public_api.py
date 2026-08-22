@@ -10,6 +10,7 @@ from typing import Any
 
 FUNCTION_EXPORT = re.compile(r"(?m)^function\s+M\.([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 VALUE_EXPORT = re.compile(r"(?m)^M\.([A-Za-z_][A-Za-z0-9_]*)\s*=")
+VERSION_STRING = re.compile(r'^M\.STRING = "([0-9]+)\.([0-9]+)\.[0-9]+"$', re.MULTILINE)
 
 
 def module_path(project_root: Path, module_name: str) -> Path:
@@ -35,6 +36,16 @@ def source_exports(path: Path) -> set[str]:
 	return set(FUNCTION_EXPORT.findall(text)) | set(VALUE_EXPORT.findall(text))
 
 
+def expected_api_line(project_root: Path) -> str:
+	text = (project_root / "gamekit/version.lua").read_text(encoding="utf-8")
+	match = VERSION_STRING.search(text)
+	if match is None:
+		raise ValueError("gamekit/version.lua does not contain a semantic M.STRING version")
+	major = int(match.group(1))
+	minor = int(match.group(2))
+	return str(major) if major >= 1 else f"{major}.{minor}"
+
+
 def validate_public_api(project_root: Path) -> list[str]:
 	errors: list[str] = []
 	try:
@@ -42,6 +53,15 @@ def validate_public_api(project_root: Path) -> list[str]:
 	except (OSError, ValueError, json.JSONDecodeError) as error:
 		return [f"invalid public API baseline: {error}"]
 	modules = baseline["modules"]
+	try:
+		required_line = expected_api_line(project_root)
+	except (OSError, ValueError) as error:
+		errors.append(f"cannot determine public API line: {error}")
+	else:
+		if baseline.get("api_line") != required_line:
+			errors.append(
+				f"public API baseline line {baseline.get('api_line')!r} does not match package line {required_line!r}"
+			)
 	for module_name, expected_exports in sorted(modules.items()):
 		if not isinstance(module_name, str) or not isinstance(expected_exports, list):
 			errors.append(f"invalid public API module entry: {module_name!r}")

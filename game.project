@@ -36,7 +36,7 @@ include_dirs = gamekit
 
 [project]
 title = DefGameDevKit
-version = 0.6.0
+version = 1.0.0
 dependencies#0 = https://github.com/Insality/defold-lang/archive/refs/tags/5.zip
 dependencies#1 = https://github.com/Insality/defold-event/archive/refs/tags/21.zip
 dependencies#2 = https://github.com/Insality/druid/archive/refs/tags/1.2.6.zip

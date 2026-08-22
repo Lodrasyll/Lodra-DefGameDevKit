@@ -16,6 +16,11 @@ from tools.validate_public_api import validate_public_api
 
 
 VERSION_PATTERN = re.compile(r'^M\.STRING = "([0-9]+\.[0-9]+\.[0-9]+)"$', re.MULTILINE)
+VERSION_COMPONENT_PATTERNS = {
+	"MAJOR": re.compile(r"^M\.MAJOR = ([0-9]+)$", re.MULTILINE),
+	"MINOR": re.compile(r"^M\.MINOR = ([0-9]+)$", re.MULTILINE),
+	"PATCH": re.compile(r"^M\.PATCH = ([0-9]+)$", re.MULTILINE),
+}
 SEMANTIC_VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 HOST_REQUIRE_PATTERN = re.compile(r'''require\s*\(\s*["'](?:game|main|input|assets)[./]''')
 RESOURCE_EXTENSIONS = {
@@ -52,6 +57,7 @@ DIAGNOSTIC_DEFAULTS = (
 	"fx_benchmark",
 	"library_benchmark",
 )
+LICENSE_NAMES = ("LICENSE", "LICENSE.md", "LICENSE.txt")
 
 
 def project_config(project_root: Path) -> configparser.ConfigParser:
@@ -69,12 +75,37 @@ def gamekit_version(project_root: Path) -> str:
 	return match.group(1)
 
 
+def gamekit_version_components(project_root: Path) -> tuple[int, int, int]:
+	text = (project_root / "gamekit/version.lua").read_text(encoding="utf-8")
+	values: list[int] = []
+	for name, pattern in VERSION_COMPONENT_PATTERNS.items():
+		match = pattern.search(text)
+		if match is None:
+			raise ValueError(f"gamekit/version.lua does not contain numeric M.{name}")
+		values.append(int(match.group(1)))
+	return values[0], values[1], values[2]
+
+
+def license_files(project_root: Path) -> list[Path]:
+	return [project_root / name for name in LICENSE_NAMES if (project_root / name).is_file()]
+
+
 def validate_release_metadata(project_root: Path) -> list[str]:
 	errors: list[str] = []
 	try:
 		version = gamekit_version(project_root)
 	except (OSError, ValueError) as error:
 		return [str(error)]
+	try:
+		components = gamekit_version_components(project_root)
+	except (OSError, ValueError) as error:
+		errors.append(str(error))
+	else:
+		component_version = ".".join(str(value) for value in components)
+		if component_version != version:
+			errors.append(
+				f"gamekit.version components {component_version} do not match M.STRING {version}"
+			)
 	config = project_config(project_root)
 	project_version = config.get("project", "version", fallback="")
 	if not SEMANTIC_VERSION_PATTERN.fullmatch(project_version):
@@ -91,6 +122,11 @@ def validate_release_metadata(project_root: Path) -> list[str]:
 	changelog = (project_root / "CHANGELOG.md").read_text(encoding="utf-8")
 	if not re.search(rf"(?m)^## \[{re.escape(version)}\](?:\s|$)", changelog):
 		errors.append(f"CHANGELOG.md must contain a release heading for {version}")
+	licenses = license_files(project_root)
+	if len(licenses) != 1:
+		errors.append("release must contain exactly one root LICENSE, LICENSE.md, or LICENSE.txt")
+	elif not licenses[0].read_text(encoding="utf-8").strip():
+		errors.append(f"{licenses[0].name} must not be empty")
 	for path in sorted((project_root / "gamekit").rglob("*")):
 		if not path.is_file() or path.suffix not in {".lua", ".script", ".gui_script", ".render_script", ".editor_script"}:
 			continue
@@ -103,6 +139,7 @@ def validate_release_metadata(project_root: Path) -> list[str]:
 
 def release_files(project_root: Path) -> list[Path]:
 	files = [project_root / "game.project", project_root / "CHANGELOG.md"]
+	files.extend(license_files(project_root))
 	files.extend(path for path in (project_root / "gamekit").rglob("*") if path.is_file())
 	return sorted(files, key=lambda path: path.relative_to(project_root).as_posix())
 

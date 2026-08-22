@@ -17,6 +17,7 @@ if str(DEFAULT_PROJECT_ROOT) not in sys.path:
 
 from tools.package_gamekit import build_release_archive, gamekit_version
 from tools.verify_library_consumer import (
+	DEFAULT_CONSUMER_PROJECT,
 	QuietHandler,
 	bob_command,
 	find_bundle_executable,
@@ -63,6 +64,7 @@ def summarize(name: str, values: list[float | int], unit: str) -> str:
 
 def verify(
 	project_root: Path,
+	consumer_project: Path | None,
 	bob_jar: Path | None,
 	bob_classpath: Path | None,
 	java: Path,
@@ -74,7 +76,10 @@ def verify(
 	if not java.is_file():
 		raise FileNotFoundError(f"Java executable does not exist: {java}")
 	bob_prefix = bob_command(java, bob_jar, bob_classpath)
-	with tempfile.TemporaryDirectory(prefix="gamekit_benchmark_") as temporary_directory:
+	with tempfile.TemporaryDirectory(
+		prefix="gamekit_benchmark_",
+		ignore_cleanup_errors=True,
+	) as temporary_directory:
 		temporary_root = Path(temporary_directory)
 		archive_path = temporary_root / f"gamekit-{gamekit_version(project_root)}.zip"
 		digest, file_count = build_release_archive(project_root, archive_path)
@@ -85,7 +90,7 @@ def verify(
 		try:
 			archive_url = f"http://127.0.0.1:{server.server_port}/{archive_path.name}"
 			consumer_root = temporary_root / "consumer"
-			prepare_consumer(project_root, consumer_root, archive_url)
+			prepare_consumer(consumer_project, consumer_root, archive_url)
 			configure_benchmark_consumer(consumer_root)
 			bob_result = run_command(
 				[
@@ -154,6 +159,9 @@ def verify(
 def main() -> int:
 	parser = argparse.ArgumentParser(description="Run fresh-process GameKit Library composition benchmarks.")
 	parser.add_argument("--project-root", type=Path, default=DEFAULT_PROJECT_ROOT)
+	consumer_group = parser.add_mutually_exclusive_group()
+	consumer_group.add_argument("--consumer-project", type=Path)
+	consumer_group.add_argument("--generate-consumer", action="store_true")
 	bob_group = parser.add_mutually_exclusive_group(required=True)
 	bob_group.add_argument("--bob-jar", type=Path)
 	bob_group.add_argument("--bob-classpath", type=Path)
@@ -163,10 +171,14 @@ def main() -> int:
 	args = parser.parse_args()
 	java = args.java if args.java.is_absolute() else Path(shutil.which(str(args.java)) or args.java)
 	try:
+		consumer_project = None
+		if not args.generate_consumer:
+			consumer_project = (args.consumer_project or DEFAULT_CONSUMER_PROJECT).resolve()
 		bob_jar = args.bob_jar.resolve() if args.bob_jar is not None else None
 		bob_classpath = args.bob_classpath.resolve() if args.bob_classpath is not None else None
 		verify(
 			args.project_root.resolve(),
+			consumer_project,
 			bob_jar,
 			bob_classpath,
 			java.resolve(),

@@ -8,7 +8,7 @@
 
 ```ini
 [project]
-dependencies#0 = https://example.invalid/gamekit/releases/download/v0.6.0/gamekit-0.6.0.zip
+dependencies#0 = https://github.com/Lodrasyll/Lodra-DefGameDevKit/releases/download/1.0.0/gamekit-1.0.0.zip
 dependencies#1 = https://github.com/Insality/defold-lang/archive/refs/tags/5.zip
 dependencies#2 = https://github.com/britzl/defold-orthographic/archive/refs/tags/3.6.3.zip
 dependencies#3 = https://github.com/Insality/defold-tweener/archive/refs/tags/6.zip
@@ -18,13 +18,15 @@ dependencies#3 = https://github.com/Insality/defold-tweener/archive/refs/tags/6.
 
 Defold 不会递归安装 Library 的依赖 URL。因此每个消费者除了 GameKit，还必须声明上面三个核心依赖。如果项目使用 `gamekit.ui.druid_adapter`，还要按照 [`LIBRARY.md`](./LIBRARY.md) 中的精确 URL 声明 Defold Event 21 和 Druid 1.2.6。参考游戏声明全部五项；独立 core fixture 已证明三个依赖是核心最小集合。
 
+并列工作区 `E:\EmptyProJTest` 是可以单独用 Defold Editor 打开的最小消费者。它默认填写已发布的规范 `1.0.0` Release URL；本机自动验证只在系统临时副本中把该 URL 替换成本机构建归档，不修改源项目。仓库 CI 使用 `--generate-consumer` 创建等价临时项目。
+
 ## 2. 验证版本
 
 ```lua
 local version = require("gamekit.version")
 
-assert(version.STRING == "0.6.0")
-assert(version.is_compatible(0, 6))
+assert(version.STRING == "1.0.0")
+assert(version.is_compatible(1, 0))
 ```
 
 `version.is_compatible(major, minimum_minor)` 检查的是 package API 发布线，不验证游戏存档 schema。持久化数据拥有独立的逐版迁移版本。

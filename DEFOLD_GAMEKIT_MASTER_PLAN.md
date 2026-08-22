@@ -1,7 +1,7 @@
 # Defold GameKit 全套个人易用游戏开发模块工具库：主目标与分阶段实施总纲
 
 > 文档性质：项目最高层长期目标、架构约束、阶段路线图、验收依据与工作索引  
-> 当前状态：Phase 0—Phase 5 已完成；Phase 6 已完成 Library 边界/版本/打包/API gate、独立 core 消费、Save/基准/A-B 与 Linux/macOS/HTML5 交叉构建，正等待图形/custom-engine/mobile runtime、公开托管 URL、许可证选择和最终 1.0 审计  
+> 当前状态：Phase 0—Phase 5 已完成；`GameKit 1.0.0` 不可变 GitHub Release 已发布，并已由仓库外第二工作区完成公开 URL 下载、构建和全新进程 Runtime；Library/API/许可证/确定性归档/独立消费/编辑器纵向切片与八目标交叉构建门禁已通过。Phase 6 尚余图形/custom-engine 环境问题和非 Windows/移动端真实 Runtime 证据门槛
 > 建立日期：2026-08-22  
 > 主要原始需求：[ChatGPT 共享对话《设计游戏架构》](https://chatgpt.com/share/6a8922a5-da44-83ea-8401-a06bea5b1ed2)  
 > 工作名称：`GameKit`（后续如需更名，应通过架构决策记录统一修改）
@@ -116,7 +116,7 @@ GameKit 达到成熟状态时，应满足以下结果：
 
 ---
 
-## 3. 当前仓库事实基线（2026-08-22）
+## 3. 当前仓库事实基线（2026-08-23）
 
 本节只描述已经存在的事实，不描述未来目录。
 
@@ -131,9 +131,10 @@ GameKit 达到成熟状态时，应满足以下结果：
 - `.deps/` 已包含 `builtins/lang/event/druid/orthographic/tweener`，它们是只读下载上下文，不得直接修改。
 - 现有素材位于 `/assets/`，包括应用图标、Unbounded 字体和 Kenney New Platformer Pack 1.1；素材包许可证必须保留。
 - `/gamekit/` 已包含 Core、Input、Localization、Narrative、State、Save、Scene、Transition、Screen、Sequence、Audio、Camera、Interaction、运行时测试和模块说明；`/game/` 已包含 Title 与两个演示场景。
+- `E:\EmptyProJTest` 是仓库外并列的唯一独立最小消费工作区，源配置指向规范 `1.0.0` Release URL；本机发布验证、fresh-process Runtime、Library Benchmark 与最小包体 A/B 均从它创建临时副本，CI 则临时生成等价消费者。仓库根 `/tests/` 已移除，仓库根 `/build/` 生成输出按需清理且不提交。
 - `/screens/` 和 `/popups/` 仍不存在；Monarch 仍未安装。
 - Defold Editor 已在本轮运行并提供 HTTP Server；端口文件属于临时 Editor 状态，后续每次构建仍必须重新读取。
-- 当前工作目录未检测到 Git 仓库元数据；版本发布前需要有可追溯的版本控制与发布方式，但本规划不擅自初始化或绑定远端仓库。
+- 当前目录已有 Git 仓库，`main` 跟踪 `origin/main`，远端配置为 `https://github.com/Lodrasyll/Lodra-DefGameDevKit.git`。`1.0.0` GitHub Release 资产已经公开可下载，其大小与 SHA-256 已和本地最终归档逐字节记录一致。
 
 当前项目已经形成可运行 Vertical Slice：Title → New Game → Dialogue/Choice → Audio/Camera/FX/Sequence → Scene B → Pause/Settings → Save → Title → Continue，并保留默认关闭的自动回归开关。
 
@@ -779,28 +780,34 @@ GameKit
 - 对内存、加载时延、Lua GC、包体和 Shader 性能进行基准测试。
 - 建立弃用周期，禁止无提示删除公共 API。
 
-#### 当前实现状态（0.6.0）
+#### 当前实现状态（1.0.0 已公开发布）
 
-截至 2026-08-22，本阶段已经完成可发布结构、独立核心消费、跨版本 Save 运行与 Library 基准的第一轮落地，但尚未满足 1.0 验收：
+截至 2026-08-23，Phase 6 已从 `0.6.0` 预发布线推进为公开发布的 `1.0.0`。以下项目已经真实完成：
 
-- `game.project` 已声明 `[library] include_dirs = gamekit` 与 `[project] version = 0.6.0`；`gamekit.version` 提供运行时语义版本/API level。
-- 唯一公开顶层命名空间为 `/gamekit/`。原先位于其中、却引用 `/assets/` 的两组 demo Sound 和 Scene B character 资源已迁到 `/game/audio/` 与 `/game/fx/`；发布边界测试只允许 `/gamekit/`、`/builtins/` 和五个明确锁定依赖根。
-- `tools/package_gamekit.py` 已实现排序、固定 ZIP timestamp/permission、压缩参数和 SHA-256 输出；单测连续生成两个 archive 并要求逐字节一致。发布前还会强制 `game.project`、`gamekit.version`、CHANGELOG 版本同步、三项诊断默认关闭，并禁止 `/gamekit/` require 宿主模块。
-- 已建立 `CHANGELOG.md`、`README.md`、`gamekit/LIBRARY.md`、`QUICKSTART.md`、`API.md`、`COMPATIBILITY.md`、`BENCHMARKS.md`、`MIGRATING.md`、`TROUBLESHOOTING.md` 与 `THIRD_PARTY_NOTICES.md`，明确宿主责任、公共/工具/SPI/internal 层、升级与弃用周期、三项 core 加两项 optional UI 锁定依赖及 Robert Penner BSD 归属义务。GameKit 自身尚未选择公开许可证，因而公开发布仍有明确许可 gate。
-- Editor Tools 的创建/扫描根已从当前 demo 常量改为 `gamekit_tools.content_root` 等 project-scoped preference；HTTP body 仍不能提供任意写入路径。真实切换 `/game → /content → /game` 后 status 派生路径正确，恢复后 Validate Assets 检查 9 项且零问题。
-- `tests/library_consumer/` 是独立 Defold 项目 fixture；验证器从本机 Editor JAR 调用官方 Bob 1.13.1 入口，以本地 HTTP release ZIP 和三项显式 core 依赖完成 resolve/build/bundle，并在全新 Windows x86_64 headless 进程取得 runtime marker。由此也实证 Defold 不递归安装 Library 内声明的依赖 URL，消费者必须显式列出所选模块依赖。
-- 跨版本 Save envelope fixture 已在上述独立 fresh process 真正执行：v1→v3 连续迁移、损坏 newest 回退 revision 1、future v99 拒绝和 fixture 不变性全部通过，不再以主项目编译替代运行证据。
-- 隔离 benchmark fixture 在同一独立消费者中构造/启动/关闭 13 项公共服务，10/10 个 fresh process 通过；初始化 CPU 中位数 2.000 ms（1.000—2.000），Lua heap 增量中位数 466.551 KB（463.389—470.377），process memory 增量中位数 845,824 B（839,680—851,968）。正常 `library_benchmark = 0` 不变。
-- Windows core headless 与 HTML5 已有运行兼容证据；第二消费者的 Defold 1.13.1 release build-only 在 Linux x86_64/arm64、macOS x86_64/arm64 与 `wasm-web` 全部通过，但前两者仍无实际 runtime。Windows graphical debug/release 的 no-GameKit 空白 baseline 在首个 Lua marker 前触发 `script_crash.cpp` assertion，证明当前阻塞不由 GameKit 引发；加入 Druid/Event native extension 的 custom headless engine 同样受阻。Android arm64 到 AAB/APK 阶段后被 Windows temporary JAR `AccessDeniedException` 阻塞，iOS 到 unsigned `.app` 组装后被 Windows 缺少 `cp` 阻塞；移动 runtime 仍未验证。
+- `game.project`、`gamekit.version`、CHANGELOG 和消费者断言统一为 `1.0.0`；`API_LEVEL = 1`。`gamekit/API_BASELINE.json` 锁定整个 `1.x` 发布线的 33 个公共/SPI 模块与 259 个导出符号，打包前会拒绝 API line 漂移和静默删除。
+- 唯一公开顶层命名空间仍为 `/gamekit/`，没有对 `/game/`、`/main/`、`/input/` 或 `/assets/` 的宿主反向依赖。发布器校验版本组成字段、诊断默认值、资源 allowlist、公共 API 和根许可证唯一性。
+- 仓库所有者已经提供根 `LICENSE.md`，GameKit 使用 MIT License。发布 ZIP 强制包含该许可证和 `gamekit/THIRD_PARTY_NOTICES.md`；五项锁定依赖与 Robert Penner BSD 归属仍单独记录。
+- 本地最终归档由相同发布树连续生成两次，均为 78 entries、140,123 bytes、SHA-256 `4da8e3b444efdd1149a057660eaac36a294b1d19c31c5998bf27f75020c1a54b`。公开 GitHub 资产再次下载后仍为 140,123 bytes 和同一 SHA-256；ZIP 完整性与根 `LICENSE.md` 已检查。
+- 仓库外 `E:\EmptyProJTest` 直接使用公开 URL `https://github.com/Lodrasyll/Lodra-DefGameDevKit/releases/download/1.0.0/gamekit-1.0.0.zip`，由 Bob 1.13.1 重新下载四项归档并成功 build/bundle。生成的 Windows x86_64 headless 独立进程以退出码 `0` 完成 Foundation 测试和事件/版本冒烟测试，输出 `[GameKit][LibraryConsumer] runtime smoke passed version=1.0.0`。
+- 独立消费者通过 localhost release URL 解析该发布树及三个显式 core 依赖，并在全新 Windows x86_64 headless 进程执行 Foundation、跨版本 Save fixture 和 runtime smoke。可选 Event 21/Druid 1.2.6 组合已经 build-only 通过。
+- 同一 1.0 发布树的 release build-only 已通过 Linux x86_64/arm64、macOS x86_64/arm64、`wasm-web`、Android arm64 AAB 和 iOS x86_64/arm64 unsigned IPA。Windows iOS 兼容工具只在临时子进程 PATH 内实现 Bob 1.13.1 所需的 `cp -r` 与 `zip -qr`，不提供签名或 runtime 证明。
+- 独立 13-service benchmark 的 10 个 fresh process 全部通过：初始化 CPU 中位数 2.000 ms（1.000—2.000），Lua heap 增量中位数 465.076 KB（434.236—470.186），process memory 增量中位数 839,680 B（806,912—892,928）。最小消费者 A/B 的 resource archive 增量为 3,817 B，bundle tree 增量为 3,972 B。
+- Defold Editor 1.13.1 的 1.0 纵向切片重新执行并输出 `[GameKit][Integration] vertical slice passed`；Core、Foundation、Narrative 错误保护、Presentation、场景切换、设置、保存和继续游戏均在同次运行中通过。测试后已恢复 `integration_test = 0`，普通 Editor Build 再次返回 `success: true, issues: []`。
+- `.github/workflows/verify.yml` 对 push/PR 执行离线、Windows 独立 Runtime、可选 UI、包体和八目标构建矩阵；`.github/workflows/release.yml` 只接受与源码版本相符的 `v*.*.*` tag，在所有门禁通过后记录 SHA-256 并创建 GitHub Release，资产名不再硬编码。
 
-因此 `0.6.0` 是“Library 结构/契约、核心独立消费、fresh-process 数据、最小编译包体与 API removal gate 已建立”的预 1.0 版本；图形/custom-engine 与移动平台矩阵、不可变公开 release URL、GameKit 公开许可证和最终发布审计未通过前，不标记 Phase 6 完成或 `GameKit 1.0`。
+仍未形成、因而不能伪造为“通过”的外部证据：
+
+- Linux、macOS、Android、iOS 的真实目标 Runtime 尚未执行；Android/iOS 的 AAB/unsigned IPA 只证明构建。iOS 签名、移动生命周期、GPU、音频焦点/session、safe area 与持久化仍待设备证据。
+- Windows graphical debug/release 与 optional Druid/Event custom engine 在首个 GameKit Lua marker 前触发 Defold `script_crash.cpp` assertion；无 GameKit graphical baseline 同样复现，因此不是当前 GameKit core 代码造成，但仍是该环境的 Runtime 门槛。
+
+所以当前可以准确称为 **`GameKit 1.0.0 已公开发布并通过 Windows 独立消费验证`**。Phase 6 还不能标记为完全结束：仍需取得约定的 Linux/macOS/mobile 真实 Runtime/签名/设备证据，并解决或取得上游对 graphical/custom-engine assertion 的结论。
 
 #### 1.0 验收
 
-- 第二个空白 Defold 项目只通过 GameKit release URL 与明确锁定的所选模块依赖即可运行 GameKit 示例。
-- 第一款游戏锁定 `GameKit v1.0` 后可重现构建。
-- 公开 API、数据格式和存档迁移均有版本契约。
-- 核心垂直切片、错误场景和跨版本存档测试全部通过。
+- `[公开 URL 通过]` 第二个空白 Defold 项目只通过 GameKit release URL 与明确锁定的所选模块依赖即可运行 GameKit 示例。
+- `[通过]` 第一款游戏锁定 `GameKit 1.0.0` 后可重现构建。
+- `[通过]` 公开 API、数据格式和存档迁移均有版本契约。
+- `[通过]` 核心垂直切片、错误场景和跨版本存档测试全部通过。
 
 ---
 
@@ -1290,7 +1297,7 @@ Phase 6 Library 化与硬化继续推进：
 73. `game.project` 已增加 `[library] include_dirs = gamekit` 与 `version = 0.6.0`；新增 `gamekit.version` 和根 `CHANGELOG.md`，建立预 1.0/1.0 后语义版本、独立 save schema 与至少一个 minor 的弃用周期。
 74. `/gamekit/` 资源反向依赖已经静态清理：demo `ui_select/magic.sound` 移到 `/game/audio/`，media-backed demo character 三件套移到 `/game/fx/`。通用 Camera 对 `/orthographic/` 的引用作为明确 release-lock 依赖保留。
 75. `tools/package_gamekit.py` 已构建确定排序/时间/权限/压缩的 release ZIP，并在写入前校验 Proto reference allowlist、版本/诊断/宿主 require 与公共 API baseline；当前 content/package/API/benchmark parser 共十二项 unittest 全部通过，package 单测连续生成两个 archive 并要求逐字节一致。中文文档完成后的最终本地 `gamekit-0.6.0.zip` 含 77 entries、136,478 bytes，连续两次生成的 SHA-256 均为 `a38b7e50d3f99814608960da0ee834233691877595f35cca3d125e0b66a92a1b`；`dist/` 为忽略的生成输出，正式发布时以同一脚本从最终 tag 重建并记录 immutable asset hash。
-76. 已新增第二项目 `tests/library_consumer/`，只含自身 `game.project`、Collection/GO/Script，通过 URL dependency require `gamekit.version` 和 `gamekit.core.event`，成功 marker 后向 `@system:` 发官方 exit message；`tools/verify_library_consumer.py` 可自动 serve、resolve、bundle、运行和核对 marker，并支持 standalone Bob JAR 或 Editor classpath JAR 两种官方入口。
+76. 已新增第二项目，当前路径为仓库外并列工作区 `E:\EmptyProJTest`；它只含自身 `game.project`、Collection/GO/Script/中文说明，通过 URL dependency require `gamekit.version`、`gamekit.core.event` 和 Foundation 测试，成功 marker 后向 `@system:` 发官方 exit message。`tools/verify_library_consumer.py` 可自动复制它、替换临时 URL、serve、resolve、bundle、运行和核对 marker，并支持 standalone Bob JAR 或 Editor classpath JAR 两种官方入口；CI 通过 `--generate-consumer` 使用等价临时 fixture。
 77. 已定位 Editor 内含 `com.dynamo.bob.Bob` 的 Defold 1.13.1 application JAR，不再受 standalone Bob 下载失败阻塞。第二项目经本地 HTTP URL 真正 resolve release ZIP 与 Lang/Orthographic/Tweener 三项显式 core 依赖，完成 Windows x86_64 headless build/bundle/fresh runtime，输出 `[GameKit][LibraryConsumer] runtime smoke passed version=0.6.0`。
 78. Editor layout 已改为 project-scoped preference；`GET status` 实测 `/game → /content → /game` 派生路径正确，恢复后 `validate_assets checked=9, story_count=1, character_count=0` 且零问题。最新 Defold Editor Build 仍为 `success: true, issues: []`，正常运行四组测试并进入 Title。
 79. 已形成根 README、Library/Quick Start/API/Compatibility/Benchmarks/Migration/Troubleshooting 文档组；Windows Editor/headless 与 HTML5 runtime 有 Pass 证据，Linux/macOS 双架构 build-only 为 Pass/runtime unverified，Android/iOS 按实际 bundler 环境错误标记 environment-blocked/runtime unverified；Renderer 非能力与 host composition 责任均已写入。
@@ -1305,8 +1312,18 @@ Phase 6 Library 化与硬化继续推进：
 88. 最终普通 Editor Build 返回 `success: true, issues: []`；离线 validator 为 `checked_resources=11, story_count=1, character_count=0` 且零 error/warning；API baseline 为 33 modules/259 exports；中文文档完成后的最终归档连续两次输出相同的 77 entries、136,478 bytes 与 SHA-256 `a38b7e50d3f99814608960da0ee834233691877595f35cca3d125e0b66a92a1b`。独立 headless consumer 对该最终发布树再次通过 Foundation、Save fixture 与 runtime marker。
 89. `verify_library_consumer.py` 已增加 `--platform/--build-only`，真实 release URL 消费者在 Bob 1.13.1 完成 Linux x86_64/arm64、macOS x86_64/arm64 与 `wasm-web` release bundle。Android arm64 已到 AAB/APK 生成但 bundletool 读取临时 JAR 被 Windows access denied；iOS 已到 unsigned `.app` 组装但 Windows 缺少 Bob 调用的 `cp`。Build 与 Runtime 矩阵保持分离，不把交叉编译冒充目标运行。
 90. 面向游戏设计师、制作人与 Library 使用者的 13 份英文 Markdown 已完整翻译为中文；原本即为中文的本主总纲已同步审校。翻译保留 API、配置键、资源路径、菜单原名、命令、代码块和法律要求保留的许可证英文原文，并新增中文术语速查。15 份项目 Markdown 的代码围栏与本地链接审计通过；内容校验、公共 API 门禁、十二项 Python 测试、Editor Build 和最终 release ZIP 独立 headless 消费均再次通过。
+91. `game.project` 与 `gamekit.version` 已升级到 `1.0.0`，API baseline 从预发布 `0.6.x` line 切换为完整 `1.x` major line；版本组件、字符串、项目版本、CHANGELOG 和 baseline major 的一致性均成为打包硬门禁。
+92. 根 `LICENSE.md` 已确认采用 MIT；发布器现在要求且只允许一个非空根许可证，并把它加入归档。新增许可证缺失、许可证归档和 API line 漂移测试后，离线测试总数为十四项。
+93. 同一 1.0 发布树的 Windows x86_64 headless 独立消费者已输出 `version=1.0.0` runtime marker；10 进程 benchmark 的 CPU/Lua heap/process memory 中位数更新为 2.000 ms、465.076 KB、839,680 B，最小 A/B 增量更新为 3,817 B 与 3,972 B。
+94. 独立消费者已完成 Linux x86_64/arm64、macOS x86_64/arm64、`wasm-web`、Android arm64 AAB 与 iOS x86_64/arm64 unsigned IPA 的 release build-only；所有 Build 与 Runtime 状态继续严格分列。
+95. `tools/verify_library_consumer.py` 新增 `--bundle-format`、`--include-optional-ui` 与 `--windows-ios-compat`。后者从仓库 C# 源码在临时目录构建受限 `cp.exe`/`zip.exe`，仅作用于当前 Bob 子进程并覆盖 Bob 1.13.1 的两个固定 iOS 主机命令，不伪装 Apple 签名或目标 runtime。
+96. `.github/workflows/verify.yml` 已建立 push/PR 的离线、独立 Runtime、可选 UI、包体与八目标矩阵；`.github/workflows/release.yml` 已建立 tag/source 版本匹配、完整门禁、SHA-256 记录与动态资产名发布流程。当前尚未推送 tag，因此只属于可审查的发布自动化，不属于已完成远端发布。
+97. Defold Editor 1.13.1 已在 `1.0.0` 元数据下重新执行完整自动纵向切片；Core、Foundation、Narrative 的 loop error 场景、Presentation 与 Title→Scene A→Scene B→Pause/Settings→Save→Title→Continue 全部通过。随后恢复三项诊断为 `0`，普通 Editor Build 为 `success: true, issues: []`。
+98. 1.0 最终本地候选归档连续两次生成相同的 78 entries、140,123 bytes 和 SHA-256 `4da8e3b444efdd1149a057660eaac36a294b1d19c31c5998bf27f75020c1a54b`；ZIP 完整性通过并包含根 `LICENSE.md`。
+99. 独立消费 fixture 已从仓库根 `tests/library_consumer/` 迁移为可直接打开的并列工作区 `E:\EmptyProJTest`；源项目填写规范 Release URL，本机自动验证器只在临时副本中替换成本地归档 URL，CI 临时生成等价消费者。仓库根生成目录 `build/` 与旧根 `tests/` 已清理，`/gamekit/tests/` 作为 Library 自测模块继续保留。新增迁移契约测试，防止工具回退到旧路径或污染源消费项目。
+100. 用户已把 `gamekit-1.0.0.zip` 上传到无 `v` 标签的 GitHub Release。公开资产经重新下载核对为 140,123 bytes、SHA-256 `4da8e3b444efdd1149a057660eaac36a294b1d19c31c5998bf27f75020c1a54b`，与最终本地归档完全一致；`E:\EmptyProJTest` 又从该公开 URL 完成 Bob build/bundle 和 Windows x86_64 headless fresh-process Runtime，Foundation 与 marker 均通过。
 
-当前已完成 Phase 0—Phase 5，并完成 Phase 6 的 Library 结构、边界、版本、确定性打包、独立 core 消费、跨版本 Save fresh-runtime、13-service benchmark、最小 consumer A/B、公共 API removal gate 与 Linux/macOS/HTML5 独立 consumer 交叉构建。下一执行目标仍属于 Phase 6：在无当前 engine/OS 阻塞的环境解决或上游确认 graphical/custom-engine 启动 assertion，并完成 Linux/macOS/mobile 实机 runtime；发布不可变 release-host URL；由所有者选择 GameKit 公开许可证并执行最终 1.0 审计。上述 gate 未完成前不宣告 `GameKit 1.0`。
+当前已完成 Phase 0—Phase 5，并把 Phase 6 推进到 **`GameKit 1.0.0 已公开发布且公开 URL 独立消费通过`**：Library 边界、1.x API 契约、MIT 许可、确定性归档、公开 Release、独立 core Runtime、optional UI build、跨版本 Save、13-service benchmark、最小 consumer A/B、编辑器纵向切片和八目标交叉构建均有证据。下一执行目标仍属于 Phase 6 的跨平台运行闭环：在真实 Linux/macOS/mobile 目标补 Runtime/签名/设备能力证据；在可复现该环境的条件下解决或上游确认 graphical/custom-engine assertion。上述剩余证据未完成前，不把 Phase 6 标记为“完全完成”。
 
 ---
 

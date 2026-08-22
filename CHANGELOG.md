@@ -1,13 +1,40 @@
 # GameKit 更新日志
 
-GameKit 的重要变更均记录于此。发布版本遵循[语义化版本](https://semver.org/lang/zh-CN/)。在 `1.0.0` 之前，minor 版本可以包含已明确记录的公共 API 破坏性变更；patch 版本在同一 minor 发布线内保持向后兼容。
+GameKit 的重要变更均记录于此。发布版本遵循[语义化版本](https://semver.org/lang/zh-CN/)。从 `1.0.0` 开始，公共 API 或持久化数据的不兼容变更必须提升 major 版本；同一 major 发布线保持向后兼容。
 
 ## [未发布]
 
 ### 计划
 
-- 完成 Phase 6 剩余的 graphical/custom-engine/移动端兼容矩阵。
-- 在 `1.0.0` 前发布不可变 release URL，并加入仓库所有者选定的 GameKit 许可证。
+- 扩展 Linux、macOS、Android 与 iOS 的真实目标 Runtime 证据；未验证平台不会从交叉构建结果推断为通过。
+- 继续调查 Defold 1.13.1 本机 graphical/custom-engine 在首个 Lua marker 前发生的环境级 assertion。
+
+### 变更
+
+- 发布后的本机独立消费工作区统一为仓库外的 `E:\EmptyProJTest`；仓库 CI 改为临时生成同契约的消费者，不再要求仓库包含第二个项目。
+- 文档与发布自动化统一采用实际的无 `v` 标签 `1.0.0`，并记录公开资产的下载、哈希、独立构建与 fresh-process Runtime 证据。
+
+## [1.0.0] - 2026-08-23
+
+### 新增
+
+- 将既有 33 个公共/SPI 模块、259 个导出符号冻结为整个 `1.x` major 发布线的兼容基线。
+- 发布归档现在包含仓库所有者选择的 MIT `LICENSE.md`；第三方声明继续保留五项锁定依赖与 Robert Penner BSD 原文。
+- 打包门禁现在同时校验 `M.MAJOR/MINOR/PATCH/STRING`、API major、根许可证唯一性、版本元数据、诊断默认值和 Library 资源边界。
+- 增加许可证缺失、许可证归档和 API 发布线漂移的自动回归测试。
+- 增加 GitHub Actions 验证与 tag 发布工作流；发布任务从源码读取版本、记录 SHA-256，并在创建不可变 Release 前执行离线、独立消费者、可选 UI、包体和跨目标门禁。
+- 增加 Windows 主机专用、临时作用域的 iOS `cp -r`/`zip -qr` 兼容工具，使 Bob 1.13.1 能生成 x86_64/arm64 unsigned IPA，而不修改系统 PATH。
+
+### 变更
+
+- Package 版本从 `0.6.0` 提升为 `1.0.0`；`gamekit.version.is_compatible(1, 0)` 成为 1.x 消费者兼容检查。
+- 独立消费者、最小包体探针、基准样例、安装说明和迁移指南全部切换到 `1.0.0` 契约。
+
+### 兼容性
+
+- 1.0 不删除或重命名 `0.6.0` 已记录的公共 API；Save schema 仍为 `1`，无需存档迁移。
+- Windows Editor、Windows x86_64 headless 独立消费者与 HTML5/WASM 保持已验证支持；其余平台状态以 `gamekit/COMPATIBILITY.md` 为准，未验证不等于失败或支持。
+- 同一 1.0 发布树的 release build-only 已通过 Linux x86_64/arm64、macOS x86_64/arm64、HTML5/WASM、Android arm64 AAB 与 iOS x86_64/arm64 unsigned IPA；移动端 runtime、签名与设备能力仍为独立门禁。
 
 ## [0.6.0] - 2026-08-22
 

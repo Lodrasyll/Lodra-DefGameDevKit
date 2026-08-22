@@ -2,7 +2,7 @@
 
 GameKit 是本 Defold 项目的可复用运行时层。完整架构和路线图见 `/DEFOLD_GAMEKIT_MASTER_PLAN.md`。
 
-当前 package 发布线为 `0.6.0`，通过 `[library] include_dirs = gamekit` 导出。首次接入先读 `QUICKSTART.md`；把 `API.md` 作为公共模块契约；发布集成和日常维护查阅 `LIBRARY.md`、`COMPATIBILITY.md`、`BENCHMARKS.md`、`MIGRATING.md`、`TROUBLESHOOTING.md`。
+当前 package 发布线为 `1.0.0`，通过 `[library] include_dirs = gamekit` 导出。首次接入先读 `QUICKSTART.md`；把 `API.md` 作为公共模块契约；发布集成和日常维护查阅 `LIBRARY.md`、`COMPATIBILITY.md`、`BENCHMARKS.md`、`MIGRATING.md`、`TROUBLESHOOTING.md`。
 
 ## 当前实现
 
