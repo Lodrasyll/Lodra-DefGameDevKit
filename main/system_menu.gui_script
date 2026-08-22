@@ -1,0 +1,141 @@
+local druid_adapter = require("gamekit.ui.druid_adapter")
+
+local SCREEN_SHOW = hash("screen_show")
+local SCREEN_HIDE = hash("screen_hide")
+local SCREEN_MODEL = hash("screen_model")
+local LOGICAL_INPUT = hash("logical_input")
+
+local SELECTED_COLOR = vmath.vector4(0.2, 0.82, 0.72, 1)
+local IDLE_COLOR = vmath.vector4(0.12, 0.16, 0.23, 1)
+
+local function send_intent(intent)
+	msg.post("main:/bootstrap#bootstrap", "ui_intent", { intent = intent })
+end
+
+local function set_button_color(node, selected)
+	gui.set_color(node, selected and SELECTED_COLOR or IDLE_COLOR)
+end
+
+local function update_visuals(self)
+	if self.screen_id == "pause" then
+		set_button_color(self.resume_node, self.selection == 1)
+		set_button_color(self.settings_node, self.selection == 2)
+	elseif self.screen_id == "settings" then
+		set_button_color(self.mute_node, self.selection == 1)
+		set_button_color(self.back_node, self.selection == 2)
+	end
+	gui.set_text(self.mute_text, self.muted and "AUDIO MUTED" or "AUDIO ON")
+	gui.set_text(self.volume_text, string.format("MASTER VOLUME %d%%  [A/D]", math.floor(self.master_volume * 100 + 0.5)))
+end
+
+local function show_screen(self, screen_id)
+	self.screen_id = screen_id
+	self.selection = 1
+	gui.set_enabled(self.root, true)
+	gui.set_enabled(self.pause_panel, screen_id == "pause")
+	gui.set_enabled(self.settings_panel, screen_id == "settings")
+	update_visuals(self)
+end
+
+local function hide_screen(self, screen_id)
+	if screen_id == "settings" then
+		show_screen(self, "pause")
+	elseif screen_id == "pause" then
+		self.screen_id = nil
+		gui.set_enabled(self.root, false)
+	end
+end
+
+local function move_selection(self, direction)
+	self.selection = self.selection == 1 and 2 or 1
+	update_visuals(self)
+end
+
+local function activate_selection(self)
+	if self.screen_id == "pause" then
+		send_intent(self.selection == 1 and "resume" or "settings")
+	elseif self.screen_id == "settings" then
+		send_intent(self.selection == 1 and "toggle_mute" or "settings_back")
+	end
+end
+
+local function cancel_screen(self)
+	if self.screen_id == "settings" then
+		send_intent("settings_back")
+	elseif self.screen_id == "pause" then
+		send_intent("resume")
+	end
+end
+
+local function handle_logical_input(self, message)
+	if message.name == "up" or message.name == "down" then
+		move_selection(self, message.name == "up" and -1 or 1)
+	elseif message.name == "confirm" then
+		activate_selection(self)
+	elseif message.name == "cancel" or message.name == "pause" then
+		cancel_screen(self)
+	elseif self.screen_id == "settings" and message.name == "left" then
+		send_intent("volume_down")
+	elseif self.screen_id == "settings" and message.name == "right" then
+		send_intent("volume_up")
+	end
+end
+
+function init(self)
+	self.root = gui.get_node("system_menu")
+	self.pause_panel = gui.get_node("pause_panel")
+	self.settings_panel = gui.get_node("settings_panel")
+	self.resume_node = gui.get_node("resume")
+	self.settings_node = gui.get_node("settings")
+	self.mute_node = gui.get_node("mute")
+	self.back_node = gui.get_node("back")
+	self.mute_text = gui.get_node("mute_text")
+	self.volume_text = gui.get_node("volume_text")
+	self.screen_id = nil
+	self.selection = 1
+	self.muted = false
+	self.master_volume = 1
+	self.druid = druid_adapter.new(self)
+	self.resume_button = self.druid:new_button("resume", function()
+		send_intent("resume")
+	end)
+	self.settings_button = self.druid:new_button("settings", function()
+		send_intent("settings")
+	end)
+	self.mute_button = self.druid:new_button("mute", function()
+		send_intent("toggle_mute")
+	end)
+	self.back_button = self.druid:new_button("back", function()
+		send_intent("settings_back")
+	end)
+	gui.set_enabled(self.root, false)
+end
+
+function final(self)
+	druid_adapter.final(self.druid)
+end
+
+function update(self, dt)
+	self.druid:update(dt)
+end
+
+function on_message(self, message_id, message, sender)
+	self.druid:on_message(message_id, message, sender)
+	if message_id == SCREEN_SHOW then
+		self.muted = message.muted == true
+		self.master_volume = message.master_volume or self.master_volume
+		show_screen(self, message.screen_id)
+	elseif message_id == SCREEN_HIDE then
+		hide_screen(self, message.screen_id)
+	elseif message_id == SCREEN_MODEL then
+		self.muted = message.muted == true
+		self.master_volume = message.master_volume or self.master_volume
+		update_visuals(self)
+	elseif message_id == LOGICAL_INPUT and message.pressed then
+		handle_logical_input(self, message)
+	end
+end
+
+function on_input(self, action_id, action)
+	return druid_adapter.on_input(self.druid, action_id, action)
+end

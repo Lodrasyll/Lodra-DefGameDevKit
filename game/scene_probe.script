@@ -1,0 +1,9 @@
+go.property("scene_id", hash("scene"))
+
+function init(self)
+	print("[GameKit][SceneProbe] init " .. tostring(self.scene_id))
+end
+
+function final(self)
+	print("[GameKit][SceneProbe] final " .. tostring(self.scene_id))
+end

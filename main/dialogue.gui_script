@@ -1,0 +1,138 @@
+local SHOW = hash("dialogue_show")
+local HIDE = hash("dialogue_hide")
+local LOGICAL_INPUT = hash("logical_input")
+
+local function set_choice_enabled(self, index, enabled)
+	gui.set_enabled(self.choice_nodes[index], enabled)
+end
+
+local function update_choice_visuals(self)
+	for index = 1, 3 do
+		if index <= self.option_count then
+			local color = index == self.selection
+				and vmath.vector4(0.2, 0.82, 0.72, 1)
+				or vmath.vector4(0.75, 0.8, 0.88, 1)
+			gui.set_color(self.choice_nodes[index], color)
+		end
+	end
+end
+
+local function send_intent(intent, option_id)
+	msg.post("main:/bootstrap#bootstrap", "narrative_intent", {
+		intent = intent,
+		option_id = option_id,
+	})
+end
+
+local function show_say(self, message)
+	self.kind = "say"
+	self.option_count = 0
+	gui.set_enabled(self.line, true)
+	gui.set_text(self.speaker, message.speaker)
+	gui.set_text(self.line, message.text)
+	for index = 1, 3 do
+		set_choice_enabled(self, index, false)
+	end
+	gui.set_enabled(self.root, true)
+end
+
+local function show_choice(self, message)
+	self.kind = "choice"
+	self.option_count = message.option_count
+	self.selection = 1
+	gui.set_enabled(self.line, false)
+	gui.set_text(self.speaker, message.speaker)
+	for index = 1, 3 do
+		local enabled = index <= self.option_count
+		set_choice_enabled(self, index, enabled)
+		if enabled then
+			self.option_ids[index] = message["option_" .. index .. "_id"]
+			gui.set_text(self.choice_nodes[index], message["option_" .. index .. "_text"])
+		else
+			self.option_ids[index] = nil
+		end
+	end
+	update_choice_visuals(self)
+	gui.set_enabled(self.root, true)
+end
+
+local function move_selection(self, direction)
+	if self.option_count == 0 then
+		return
+	end
+	self.selection = self.selection + direction
+	if self.selection < 1 then
+		self.selection = self.option_count
+	elseif self.selection > self.option_count then
+		self.selection = 1
+	end
+	update_choice_visuals(self)
+end
+
+local function activate(self)
+	if self.kind == "say" then
+		send_intent("advance")
+	elseif self.kind == "choice" then
+		send_intent("choose", self.option_ids[self.selection])
+	end
+end
+
+local function handle_pointer(self, x, y)
+	if self.kind == "choice" then
+		for index = 1, self.option_count do
+			if gui.pick_node(self.choice_nodes[index], x, y) then
+				self.selection = index
+				update_choice_visuals(self)
+				activate(self)
+				return true
+			end
+		end
+	elseif gui.pick_node(self.root, x, y) then
+		activate(self)
+		return true
+	end
+	return false
+end
+
+function init(self)
+	self.root = gui.get_node("dialogue")
+	self.speaker = gui.get_node("speaker")
+	self.line = gui.get_node("line")
+	self.choice_nodes = {
+		gui.get_node("choice_1"),
+		gui.get_node("choice_2"),
+		gui.get_node("choice_3"),
+	}
+	self.option_ids = {}
+	self.option_count = 0
+	self.selection = 1
+	self.kind = nil
+	gui.set_enabled(self.root, false)
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == SHOW then
+		if message.kind == "say" then
+			show_say(self, message)
+		elseif message.kind == "choice" then
+			show_choice(self, message)
+		end
+	elseif message_id == HIDE then
+		gui.set_enabled(self.root, false)
+		self.kind = nil
+	elseif message_id == LOGICAL_INPUT and message.pressed then
+		if message.name == "up" then
+			move_selection(self, -1)
+		elseif message.name == "down" then
+			move_selection(self, 1)
+		elseif message.name == "confirm" then
+			if message.x and message.y then
+				handle_pointer(self, message.x, message.y)
+			else
+				activate(self)
+			end
+		elseif message.name == "skip" and self.kind == "say" then
+			send_intent("skip")
+		end
+	end
+end

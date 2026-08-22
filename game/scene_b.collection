@@ -1,0 +1,49 @@
+name: "gamekit_scene_b"
+instances {
+  id: "probe"
+  prototype: "/game/scene_b.go"
+}
+instances {
+  id: "camera"
+  prototype: "/gamekit/camera/camera.go"
+  position {
+    x: 480.0
+    y: 320.0
+  }
+}
+instances {
+  id: "door"
+  prototype: "/game/interaction.go"
+  position {
+    x: 480.0
+    y: 320.0
+  }
+  component_properties {
+    id: "interaction"
+    properties {
+      id: "interaction_id"
+      value: "scene_b_door"
+      type: PROPERTY_TYPE_HASH
+    }
+    properties {
+      id: "kind"
+      value: "door"
+      type: PROPERTY_TYPE_HASH
+    }
+    properties {
+      id: "radius"
+      value: "120.0"
+      type: PROPERTY_TYPE_NUMBER
+    }
+  }
+}
+instances {
+  id: "fx_character"
+  prototype: "/game/fx/demo_character.go"
+  position {
+    x: 480.0
+    y: 320.0
+    z: 0.5
+  }
+}
+scale_along_z: 0

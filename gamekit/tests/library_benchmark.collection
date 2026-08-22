@@ -1,0 +1,6 @@
+name: "library_benchmark"
+instances {
+  id: "benchmark"
+  prototype: "/gamekit/tests/library_benchmark.go"
+}
+scale_along_z: 0

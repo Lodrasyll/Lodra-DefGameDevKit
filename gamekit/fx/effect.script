@@ -1,0 +1,50 @@
+go.property("effect_id", hash(""))
+go.property("texel_step_x", 0.0078125)
+go.property("texel_step_y", 0.0078125)
+
+local APPLY = hash("gamekit_fx_apply")
+local RESET = hash("gamekit_fx_reset")
+local REGISTER = hash("fx_register")
+local UNREGISTER = hash("fx_unregister")
+
+local function reset_material(self)
+	go.set("#sprite", "tint", vmath.vector4(1, 1, 1, 1))
+	go.set("#sprite", "fx_amounts", vmath.vector4())
+	go.set("#sprite", "fx_settings", vmath.vector4(4, 1, 0.04, 12))
+	go.set("#sprite", "fx_outline_color", vmath.vector4(0.08, 0.1, 0.18, 1))
+	go.set("#sprite", "fx_dissolve_color", vmath.vector4(1, 0.45, 0.08, 0.08))
+	go.set("#sprite", "fx_flash_color", vmath.vector4(1, 1, 1, 0))
+	go.set("#sprite", "fx_texel_step", vmath.vector4(self.texel_step_x, self.texel_step_y, 0, 0))
+end
+
+local function register_target(self)
+	msg.post("main:/bootstrap#bootstrap", REGISTER, {
+		target_id = self.effect_id,
+		url = msg.url(),
+		owner = msg.url(),
+	})
+end
+
+function init(self)
+	reset_material(self)
+	register_target(self)
+end
+
+function final(self)
+	pcall(msg.post, "main:/bootstrap#bootstrap", UNREGISTER, {
+		target_id = self.effect_id,
+	})
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == APPLY then
+		go.set("#sprite", "tint", message.tint)
+		go.set("#sprite", "fx_amounts", message.amounts)
+		go.set("#sprite", "fx_settings", message.settings)
+		go.set("#sprite", "fx_outline_color", message.outline_color)
+		go.set("#sprite", "fx_dissolve_color", message.dissolve_color)
+		go.set("#sprite", "fx_flash_color", message.flash_color)
+	elseif message_id == RESET then
+		reset_material(self)
+	end
+end

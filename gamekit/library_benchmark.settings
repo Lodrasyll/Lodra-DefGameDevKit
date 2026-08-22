@@ -1,0 +1,10 @@
+[bootstrap]
+main_collection = /gamekit/tests/library_benchmark.collectionc
+render = /builtins/render/default.renderc
+
+[input]
+game_binding = /builtins/input/all.input_bindingc
+
+[gamekit]
+library_benchmark = 1
+library_benchmark_exit = 1

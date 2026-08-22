@@ -1,0 +1,76 @@
+name: "gamekit_scene_a"
+instances {
+  id: "probe"
+  prototype: "/game/scene_a.go"
+}
+instances {
+  id: "camera"
+  prototype: "/gamekit/camera/camera.go"
+  position {
+    x: 480.0
+    y: 320.0
+  }
+}
+instances {
+  id: "photo"
+  prototype: "/game/interaction.go"
+  position {
+    x: 460.0
+    y: 320.0
+  }
+  component_properties {
+    id: "interaction"
+    properties {
+      id: "interaction_id"
+      value: "scene_a_photo"
+      type: PROPERTY_TYPE_HASH
+    }
+    properties {
+      id: "kind"
+      value: "photo"
+      type: PROPERTY_TYPE_HASH
+    }
+    properties {
+      id: "radius"
+      value: "120.0"
+      type: PROPERTY_TYPE_NUMBER
+    }
+    properties {
+      id: "priority"
+      value: "1.0"
+      type: PROPERTY_TYPE_NUMBER
+    }
+  }
+}
+instances {
+  id: "npc"
+  prototype: "/game/interaction.go"
+  position {
+    x: 520.0
+    y: 320.0
+  }
+  component_properties {
+    id: "interaction"
+    properties {
+      id: "interaction_id"
+      value: "scene_a_npc"
+      type: PROPERTY_TYPE_HASH
+    }
+    properties {
+      id: "kind"
+      value: "npc"
+      type: PROPERTY_TYPE_HASH
+    }
+    properties {
+      id: "radius"
+      value: "120.0"
+      type: PROPERTY_TYPE_NUMBER
+    }
+    properties {
+      id: "priority"
+      value: "2.0"
+      type: PROPERTY_TYPE_NUMBER
+    }
+  }
+}
+scale_along_z: 0

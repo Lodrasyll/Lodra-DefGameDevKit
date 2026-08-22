@@ -1,0 +1,184 @@
+script: "/main/dialogue.gui_script"
+fonts {
+  name: "unbounded"
+  font: "/assets/fonts/Unbounded-ExtraBold-50.font"
+}
+nodes {
+  position {
+    x: 480.0
+    y: 135.0
+  }
+  size {
+    x: 900.0
+    y: 230.0
+  }
+  color {
+    x: 0.035
+    y: 0.05
+    z: 0.085
+    w: 0.96
+  }
+  type: TYPE_BOX
+  id: "dialogue"
+  yanchor: YANCHOR_BOTTOM
+  inherit_alpha: true
+  enabled: false
+}
+nodes {
+  position {
+    x: -400.0
+    y: 82.0
+  }
+  scale {
+    x: 0.38
+    y: 0.38
+  }
+  size {
+    x: 900.0
+    y: 50.0
+  }
+  color {
+    x: 0.2
+    y: 0.82
+    z: 0.72
+  }
+  type: TYPE_TEXT
+  text: "GUIDE"
+  font: "unbounded"
+  id: "speaker"
+  pivot: PIVOT_W
+  parent: "dialogue"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: -400.0
+    y: 12.0
+  }
+  scale {
+    x: 0.38
+    y: 0.38
+  }
+  size {
+    x: 2050.0
+    y: 180.0
+  }
+  color {
+    x: 0.92
+    y: 0.95
+    z: 1.0
+  }
+  type: TYPE_TEXT
+  text: "Dialogue"
+  font: "unbounded"
+  id: "line"
+  pivot: PIVOT_W
+  line_break: true
+  parent: "dialogue"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: -390.0
+    y: 42.0
+  }
+  scale {
+    x: 0.36
+    y: 0.36
+  }
+  size {
+    x: 2100.0
+    y: 55.0
+  }
+  color {
+    x: 0.2
+    y: 0.82
+    z: 0.72
+  }
+  type: TYPE_TEXT
+  text: "Choice 1"
+  font: "unbounded"
+  id: "choice_1"
+  pivot: PIVOT_W
+  parent: "dialogue"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: -390.0
+  }
+  scale {
+    x: 0.36
+    y: 0.36
+  }
+  size {
+    x: 2100.0
+    y: 55.0
+  }
+  color {
+    x: 0.75
+    y: 0.8
+    z: 0.88
+  }
+  type: TYPE_TEXT
+  text: "Choice 2"
+  font: "unbounded"
+  id: "choice_2"
+  pivot: PIVOT_W
+  parent: "dialogue"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: -390.0
+    y: -42.0
+  }
+  scale {
+    x: 0.36
+    y: 0.36
+  }
+  size {
+    x: 2100.0
+    y: 55.0
+  }
+  color {
+    x: 0.75
+    y: 0.8
+    z: 0.88
+  }
+  type: TYPE_TEXT
+  text: "Choice 3"
+  font: "unbounded"
+  id: "choice_3"
+  pivot: PIVOT_W
+  parent: "dialogue"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 400.0
+    y: -88.0
+  }
+  scale {
+    x: 0.25
+    y: 0.25
+  }
+  size {
+    x: 1200.0
+    y: 40.0
+  }
+  color {
+    x: 0.42
+    y: 0.48
+    z: 0.58
+  }
+  type: TYPE_TEXT
+  text: "ENTER / CLICK TO CONTINUE"
+  font: "unbounded"
+  id: "hint"
+  pivot: PIVOT_E
+  parent: "dialogue"
+  inherit_alpha: true
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT

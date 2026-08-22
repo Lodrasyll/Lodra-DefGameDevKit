@@ -1,0 +1,7 @@
+local SET_POSITION = hash("gamekit_camera_position")
+
+function on_message(self, message_id, message, sender)
+	if message_id == SET_POSITION then
+		go.set_position(message.position)
+	end
+end

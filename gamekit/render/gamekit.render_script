@@ -1,0 +1,378 @@
+local MSG_CLEAR_COLOR = hash("clear_color")
+local MSG_WINDOW_RESIZED = hash("window_resized")
+local MSG_SET_VIEW_PROJ = hash("set_view_projection")
+local MSG_SET_CAMERA_PROJ = hash("use_camera_projection")
+local MSG_USE_STRETCH_PROJ = hash("use_stretch_projection")
+local MSG_USE_FIXED_PROJ = hash("use_fixed_projection")
+local MSG_USE_FIXED_FIT_PROJ = hash("use_fixed_fit_projection")
+local MSG_POST_MODEL = hash("gamekit_post_model")
+local MSG_POST_CLEAR = hash("gamekit_post_clear")
+local MSG_LIGHTING_MODEL = hash("gamekit_lighting_model")
+local MSG_LIGHTING_CLEAR = hash("gamekit_lighting_clear")
+
+local DEFAULT_NEAR = -1
+local DEFAULT_FAR = 1
+local DEFAULT_ZOOM = 1
+
+local function get_fixed_projection(camera_state, state)
+	camera_state.zoom = camera_state.zoom or DEFAULT_ZOOM
+	local projected_width = state.window_width / camera_state.zoom
+	local projected_height = state.window_height / camera_state.zoom
+	local left = -(projected_width - state.width) / 2
+	local bottom = -(projected_height - state.height) / 2
+	return vmath.matrix4_orthographic(
+		left,
+		left + projected_width,
+		bottom,
+		bottom + projected_height,
+		camera_state.near,
+		camera_state.far
+	)
+end
+
+local function get_fixed_fit_projection(camera_state, state)
+	camera_state.zoom = math.min(
+		state.window_width / state.width,
+		state.window_height / state.height
+	)
+	return get_fixed_projection(camera_state, state)
+end
+
+local function get_stretch_projection(camera_state, state)
+	return vmath.matrix4_orthographic(
+		0,
+		state.width,
+		0,
+		state.height,
+		camera_state.near,
+		camera_state.far
+	)
+end
+
+local function get_gui_projection(camera_state, state)
+	return vmath.matrix4_orthographic(
+		0,
+		state.window_width,
+		0,
+		state.window_height,
+		camera_state.near,
+		camera_state.far
+	)
+end
+
+local function update_clear_color(state, color)
+	if color then
+		state.clear_buffers[graphics.BUFFER_TYPE_COLOR0_BIT] = color
+	end
+end
+
+local function update_camera(camera_state, state)
+	if camera_state.projection_fn then
+		camera_state.proj = camera_state.projection_fn(camera_state, state)
+		camera_state.options.frustum = camera_state.proj * camera_state.view
+	end
+end
+
+local function post_target_size(state)
+	return math.max(1, math.floor(state.window_width * state.post_quality_scale)),
+		math.max(1, math.floor(state.window_height * state.post_quality_scale))
+end
+
+local function create_post_target(state)
+	local target_width, target_height = post_target_size(state)
+	local color_params = {
+		format = graphics.TEXTURE_FORMAT_RGBA,
+		width = target_width,
+		height = target_height,
+		min_filter = graphics.TEXTURE_FILTER_LINEAR,
+		mag_filter = graphics.TEXTURE_FILTER_LINEAR,
+		u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
+		v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
+	}
+	local depth_params = {
+		format = graphics.TEXTURE_FORMAT_DEPTH,
+		width = target_width,
+		height = target_height,
+	}
+	local stencil_params = {
+		format = graphics.TEXTURE_FORMAT_STENCIL,
+		width = target_width,
+		height = target_height,
+	}
+	state.post_target = render.render_target("gamekit_post", {
+		[graphics.BUFFER_TYPE_COLOR0_BIT] = color_params,
+		[graphics.BUFFER_TYPE_DEPTH_BIT] = depth_params,
+		[graphics.BUFFER_TYPE_STENCIL_BIT] = stencil_params,
+	})
+	state.post_width = target_width
+	state.post_height = target_height
+end
+
+local function update_post_target(state)
+	local target_width, target_height = post_target_size(state)
+	if state.post_target
+		and state.post_width == target_width
+		and state.post_height == target_height
+	then
+		return
+	end
+	if state.post_target then
+		render.delete_render_target(state.post_target)
+	end
+	create_post_target(state)
+end
+
+local function update_state(state)
+	state.window_width = render.get_window_width()
+	state.window_height = render.get_window_height()
+	state.valid = state.window_width > 0 and state.window_height > 0
+	if not state.valid then
+		return false
+	end
+	if state.window_width == state.prev_window_width
+		and state.window_height == state.prev_window_height
+	then
+		update_post_target(state)
+		return true
+	end
+	state.prev_window_width = state.window_width
+	state.prev_window_height = state.window_height
+	state.width = render.get_width()
+	state.height = render.get_height()
+	for _, camera_state in pairs(state.cameras) do
+		update_camera(camera_state, state)
+	end
+	update_post_target(state)
+	return true
+end
+
+local function init_camera(camera_state, projection_fn, near, far, zoom)
+	camera_state.view = vmath.matrix4()
+	camera_state.near = near == nil and DEFAULT_NEAR or near
+	camera_state.far = far == nil and DEFAULT_FAR or far
+	camera_state.zoom = zoom == nil and DEFAULT_ZOOM or zoom
+	camera_state.projection_fn = projection_fn
+end
+
+local function create_predicates(...)
+	local arguments = { ... }
+	local predicates = {}
+	for _, predicate_name in pairs(arguments) do
+		predicates[predicate_name] = render.predicate({ predicate_name })
+	end
+	return predicates
+end
+
+local function create_camera(state, name, is_main_camera)
+	local camera_state = { options = {} }
+	state.cameras[name] = camera_state
+	if is_main_camera then
+		state.main_camera = camera_state
+	end
+	return camera_state
+end
+
+local function create_state()
+	local clear_color = vmath.vector4(
+		sys.get_config_number("render.clear_color_red", 0),
+		sys.get_config_number("render.clear_color_green", 0),
+		sys.get_config_number("render.clear_color_blue", 0),
+		sys.get_config_number("render.clear_color_alpha", 0)
+	)
+	return {
+		clear_buffers = {
+			[graphics.BUFFER_TYPE_COLOR0_BIT] = clear_color,
+			[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
+			[graphics.BUFFER_TYPE_STENCIL_BIT] = 0,
+		},
+		cameras = {},
+		post_active = false,
+		lighting_active = false,
+		post_quality_scale = 1,
+		post_constants = render.constant_buffer(),
+	}
+end
+
+local function set_camera_world(state)
+	local camera_components = camera.get_cameras()
+	if #camera_components > 0 then
+		for index = #camera_components, 1, -1 do
+			if camera.get_enabled(camera_components[index]) then
+				local component_camera = state.cameras.camera_component
+				component_camera.camera = camera_components[index]
+				render.set_camera(component_camera.camera, { use_frustum = true })
+				return component_camera.options
+			end
+		end
+	end
+	local world_camera = state.cameras.camera_world
+	render.set_view(world_camera.view)
+	render.set_projection(world_camera.proj)
+	return world_camera.options
+end
+
+local function reset_camera_world(state)
+	if state.cameras.camera_component.camera then
+		state.cameras.camera_component.camera = nil
+		render.set_camera()
+	end
+end
+
+local function draw_scene(state, predicates)
+	local draw_options_world = set_camera_world(state)
+	render.set_blend_func(
+		graphics.BLEND_FACTOR_SRC_ALPHA,
+		graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+	)
+	render.enable_state(graphics.STATE_DEPTH_TEST)
+	render.enable_state(graphics.STATE_CULL_FACE)
+	render.draw(predicates.model, draw_options_world)
+	render.set_depth_mask(false)
+	render.disable_state(graphics.STATE_CULL_FACE)
+	render.enable_state(graphics.STATE_BLEND)
+	render.draw(predicates.tile, draw_options_world)
+	render.draw(predicates.particle, draw_options_world)
+	render.disable_state(graphics.STATE_DEPTH_TEST)
+	render.draw_debug3d()
+	reset_camera_world(state)
+
+	local gui_camera = state.cameras.camera_gui
+	render.set_view(gui_camera.view)
+	render.set_projection(gui_camera.proj)
+	render.enable_state(graphics.STATE_STENCIL_TEST)
+	render.draw(predicates.gui, gui_camera.options)
+	render.draw(predicates.debug_text, gui_camera.options)
+	render.disable_state(graphics.STATE_STENCIL_TEST)
+	render.disable_state(graphics.STATE_BLEND)
+end
+
+local function draw_postprocess(state, predicates)
+	render.set_render_target(render.RENDER_TARGET_DEFAULT)
+	render.set_viewport(0, 0, state.window_width, state.window_height)
+	render.set_depth_mask(true)
+	render.set_stencil_mask(0xff)
+	render.clear(state.clear_buffers)
+	render.set_view(vmath.matrix4())
+	render.set_projection(vmath.matrix4())
+	render.disable_state(graphics.STATE_DEPTH_TEST)
+	render.disable_state(graphics.STATE_STENCIL_TEST)
+	render.disable_state(graphics.STATE_BLEND)
+	state.post_constants.post_resolution = vmath.vector4(
+		state.post_width,
+		state.post_height,
+		0,
+		0
+	)
+	render.enable_texture("scene_sampler", state.post_target, graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.draw(predicates.gamekit_post, { constants = state.post_constants })
+	render.disable_texture("scene_sampler")
+end
+
+local function update_post_model(state, message)
+	state.post_active = message.active == true
+	state.post_quality_scale = message.quality_scale
+	state.post_constants.post_amounts = message.amounts
+	state.post_constants.post_secondary = message.secondary
+	state.post_constants.post_settings_0 = message.settings_0
+	state.post_constants.post_settings_1 = message.settings_1
+	state.post_constants.post_vignette_color = message.vignette_color
+	update_post_target(state)
+end
+
+local function update_lighting_model(state, message)
+	state.lighting_active = message.active == true
+	state.post_constants.lighting_settings = message.settings
+	state.post_constants.lighting_ambient = message.ambient_color
+	state.post_constants.light_position_0 = message.light_position_0
+	state.post_constants.light_position_1 = message.light_position_1
+	state.post_constants.light_position_2 = message.light_position_2
+	state.post_constants.light_position_3 = message.light_position_3
+	state.post_constants.light_color_0 = message.light_color_0
+	state.post_constants.light_color_1 = message.light_color_1
+	state.post_constants.light_color_2 = message.light_color_2
+	state.post_constants.light_color_3 = message.light_color_3
+end
+
+function init(self)
+	self.predicates = create_predicates(
+		"tile",
+		"gui",
+		"particle",
+		"model",
+		"debug_text",
+		"gamekit_post"
+	)
+	local state = create_state()
+	self.state = state
+	local world_camera = create_camera(state, "camera_world", true)
+	init_camera(world_camera, get_stretch_projection)
+	local gui_camera = create_camera(state, "camera_gui")
+	init_camera(gui_camera, get_gui_projection)
+	create_camera(state, "camera_component")
+	update_state(state)
+	render.set_listener(function(listener_self, event_type)
+		if event_type == render.CONTEXT_EVENT_CONTEXT_RESTORED then
+			listener_self.state.post_target = nil
+			listener_self.state.post_width = nil
+			listener_self.state.post_height = nil
+		end
+	end)
+end
+
+function update(self)
+	local state = self.state
+	if not state.valid and not update_state(state) then
+		return
+	end
+	update_post_target(state)
+	local composite_active = state.post_active or state.lighting_active
+	if composite_active then
+		render.set_render_target(state.post_target)
+		render.set_viewport(0, 0, state.post_width, state.post_height)
+	else
+		render.set_render_target(render.RENDER_TARGET_DEFAULT)
+		render.set_viewport(0, 0, state.window_width, state.window_height)
+	end
+	render.set_depth_mask(true)
+	render.set_stencil_mask(0xff)
+	render.clear(state.clear_buffers)
+	draw_scene(state, self.predicates)
+	if composite_active then
+		draw_postprocess(state, self.predicates)
+	end
+end
+
+function on_message(self, message_id, message)
+	local state = self.state
+	local main_camera = state.main_camera
+	if message_id == MSG_CLEAR_COLOR then
+		update_clear_color(state, message.color)
+	elseif message_id == MSG_WINDOW_RESIZED then
+		update_state(state)
+	elseif message_id == MSG_SET_VIEW_PROJ then
+		main_camera.view = message.view
+		self.camera_projection = message.projection or vmath.matrix4()
+		update_camera(main_camera, state)
+	elseif message_id == MSG_SET_CAMERA_PROJ then
+		main_camera.projection_fn = function()
+			return self.camera_projection
+		end
+	elseif message_id == MSG_USE_STRETCH_PROJ then
+		init_camera(main_camera, get_stretch_projection, message.near, message.far)
+		update_camera(main_camera, state)
+	elseif message_id == MSG_USE_FIXED_PROJ then
+		init_camera(main_camera, get_fixed_projection, message.near, message.far, message.zoom)
+		update_camera(main_camera, state)
+	elseif message_id == MSG_USE_FIXED_FIT_PROJ then
+		init_camera(main_camera, get_fixed_fit_projection, message.near, message.far)
+		update_camera(main_camera, state)
+	elseif message_id == MSG_POST_MODEL then
+		update_post_model(state, message)
+	elseif message_id == MSG_POST_CLEAR then
+		state.post_active = false
+	elseif message_id == MSG_LIGHTING_MODEL then
+		update_lighting_model(state, message)
+	elseif message_id == MSG_LIGHTING_CLEAR then
+		state.lighting_active = false
+	end
+end

@@ -1,0 +1,189 @@
+script: "/game/title.gui_script"
+fonts {
+  name: "unbounded"
+  font: "/assets/fonts/Unbounded-ExtraBold-50.font"
+}
+nodes {
+  position {
+    x: 480.0
+    y: 320.0
+  }
+  size {
+    x: 960.0
+    y: 640.0
+  }
+  color {
+    x: 0.025
+    y: 0.035
+    z: 0.065
+  }
+  type: TYPE_BOX
+  id: "background"
+  adjust_mode: ADJUST_MODE_STRETCH
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 480.0
+    y: 350.0
+  }
+  size {
+    x: 560.0
+    y: 430.0
+  }
+  color {
+    x: 0.055
+    y: 0.075
+    z: 0.12
+  }
+  type: TYPE_BOX
+  id: "panel"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 480.0
+    y: 500.0
+  }
+  scale {
+    x: 1.12
+    y: 1.12
+  }
+  size {
+    x: 700.0
+    y: 80.0
+  }
+  color {
+    x: 0.93
+    y: 0.98
+    z: 1.0
+  }
+  type: TYPE_TEXT
+  text: "DEFOLD GAMEKIT"
+  font: "unbounded"
+  id: "title"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 480.0
+    y: 435.0
+  }
+  scale {
+    x: 0.42
+    y: 0.42
+  }
+  size {
+    x: 1000.0
+    y: 60.0
+  }
+  color {
+    x: 0.42
+    y: 0.72
+    z: 0.82
+  }
+  type: TYPE_TEXT
+  text: "A PERSONAL GAME DEVELOPMENT FOUNDATION"
+  font: "unbounded"
+  id: "subtitle"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 480.0
+    y: 320.0
+  }
+  size {
+    x: 360.0
+    y: 64.0
+  }
+  color {
+    x: 0.2
+    y: 0.82
+    z: 0.72
+  }
+  type: TYPE_BOX
+  id: "new_game"
+  inherit_alpha: true
+}
+nodes {
+  size {
+    x: 360.0
+    y: 64.0
+  }
+  scale {
+    x: 0.55
+    y: 0.55
+  }
+  type: TYPE_TEXT
+  text: "NEW GAME"
+  font: "unbounded"
+  id: "new_game_text"
+  parent: "new_game"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 480.0
+    y: 235.0
+  }
+  size {
+    x: 360.0
+    y: 64.0
+  }
+  color {
+    x: 0.08
+    y: 0.09
+    z: 0.12
+  }
+  type: TYPE_BOX
+  id: "continue"
+  inherit_alpha: true
+}
+nodes {
+  size {
+    x: 360.0
+    y: 64.0
+  }
+  scale {
+    x: 0.55
+    y: 0.55
+  }
+  color {
+    x: 0.35
+    y: 0.38
+    z: 0.45
+  }
+  type: TYPE_TEXT
+  text: "CONTINUE"
+  font: "unbounded"
+  id: "continue_text"
+  parent: "continue"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 480.0
+    y: 125.0
+  }
+  scale {
+    x: 0.34
+    y: 0.34
+  }
+  size {
+    x: 900.0
+    y: 50.0
+  }
+  color {
+    x: 0.42
+    y: 0.48
+    z: 0.58
+  }
+  type: TYPE_TEXT
+  text: "NO SAVE DATA"
+  font: "unbounded"
+  id: "status"
+  inherit_alpha: true
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT

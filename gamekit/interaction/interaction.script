@@ -1,0 +1,41 @@
+go.property("interaction_id", hash(""))
+go.property("kind", hash(""))
+go.property("radius", 96)
+go.property("priority", 0)
+go.property("enabled", true)
+
+local REGISTER = hash("interaction_register")
+local UNREGISTER = hash("interaction_unregister")
+local SET_ENABLED = hash("interaction_set_enabled")
+
+local function send_registration(self)
+	msg.post("main:/bootstrap#bootstrap", REGISTER, {
+		interaction_id = self.interaction_id,
+		kind = self.kind,
+		radius = self.radius,
+		priority = self.priority,
+		enabled = self.enabled,
+		position = go.get_world_position(),
+		owner = msg.url(),
+	})
+end
+
+function init(self)
+	send_registration(self)
+end
+
+function final(self)
+	pcall(msg.post, "main:/bootstrap#bootstrap", UNREGISTER, {
+		interaction_id = self.interaction_id,
+	})
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == SET_ENABLED then
+		self.enabled = message.enabled == true
+		msg.post("main:/bootstrap#bootstrap", UNREGISTER, {
+			interaction_id = self.interaction_id,
+		})
+		send_registration(self)
+	end
+end

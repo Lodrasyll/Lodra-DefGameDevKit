@@ -1,0 +1,6 @@
+name: "gamekit_title"
+instances {
+  id: "title"
+  prototype: "/game/title.go"
+}
+scale_along_z: 0

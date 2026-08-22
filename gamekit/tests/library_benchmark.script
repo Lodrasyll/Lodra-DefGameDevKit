@@ -1,0 +1,194 @@
+local function load_modules()
+	return {
+		audio = require("gamekit.audio.audio"),
+		camera = require("gamekit.camera.camera"),
+		fx = require("gamekit.fx.fx"),
+		game = require("gamekit.game"),
+		input = require("gamekit.input.input"),
+		interaction = require("gamekit.interaction.interaction"),
+		localization = require("gamekit.localization.localization"),
+		narrative = require("gamekit.narrative.narrative"),
+		narrative_context = require("gamekit.narrative.context"),
+		save = require("gamekit.save.save"),
+		scene = require("gamekit.scene.scene"),
+		screen = require("gamekit.ui.screen"),
+		sequence = require("gamekit.sequence.sequence"),
+		state = require("gamekit.state.state"),
+		transition = require("gamekit.presentation.transition"),
+		version = require("gamekit.version"),
+	}
+end
+
+local function compose_reference_services(self, modules)
+	local audio = modules.audio
+	local camera = modules.camera
+	local fx = modules.fx
+	local game = modules.game
+	local input = modules.input
+	local interaction = modules.interaction
+	local localization = modules.localization
+	local narrative = modules.narrative
+	local narrative_context = modules.narrative_context
+	local save = modules.save
+	local scene = modules.scene
+	local screen = modules.screen
+	local sequence = modules.sequence
+	local state = modules.state
+	local transition = modules.transition
+	self.game = game
+	self.input_state = input.new()
+	self.sequence_state = sequence.new()
+	self.audio_state = audio.new()
+	self.camera_state = camera.new()
+	self.interaction_state = interaction.new()
+	self.localization_state = localization.new({
+		languages = {
+			{
+				id = "en",
+				path = {
+					["gamekit.benchmark.ready"] = "ready",
+				},
+			},
+		},
+		initial_language = "en",
+	})
+	self.transition_state = transition.new({
+		gui_url = msg.url("#benchmark"),
+		duration = 0,
+	})
+	self.fx_state = fx.new({
+		sequence_state = self.sequence_state,
+		screen_url = msg.url("#benchmark"),
+		world_to_screen = function(position)
+			return position
+		end,
+		viewport_size = function()
+			return 320, 180
+		end,
+	})
+	self.state_state = state.new({
+		track_play_time = true,
+		defaults = {
+			global = { play_time = 0 },
+			scene = {},
+			runtime = {},
+		},
+	})
+	self.screen_state = screen.new({
+		push_input_context = function(context_name, owner)
+			return input.push_context(self.input_state, context_name, owner)
+		end,
+		pop_input_context = function(token, owner)
+			return input.pop_context(self.input_state, token, owner)
+		end,
+	})
+	self.scene_state = scene.new({})
+	self.narrative_state = narrative.new({
+		context = narrative_context.new(),
+		dependencies = {
+			"localization",
+			"state",
+			"scene",
+			"input",
+			"audio",
+			"camera",
+			"sequence",
+			"interaction",
+			"fx",
+		},
+		has_localization = function(text_key)
+			return localization.has(self.localization_state, text_key)
+		end,
+	})
+	self.save_state = save.new({
+		application_id = "gamekit_library_benchmark",
+		game_version = modules.version.STRING,
+		dependencies = { "state", "scene", "narrative", "audio" },
+	})
+
+	game.init({
+		services = {
+			localization.service(self.localization_state),
+			input.service(self.input_state),
+			state.service(self.state_state),
+			transition.service(self.transition_state),
+			sequence.service(self.sequence_state),
+			fx.service(self.fx_state),
+			audio.service(self.audio_state),
+			camera.service(self.camera_state),
+			interaction.service(self.interaction_state),
+			screen.service(self.screen_state),
+			scene.service(self.scene_state),
+			narrative.service(self.narrative_state),
+			save.service(self.save_state),
+		},
+	})
+	game.start()
+end
+
+function init(self)
+	collectgarbage("collect")
+	local start_cpu = os.clock()
+	local lua_before_kb = collectgarbage("count")
+	local memory_available, memory_before_or_failure = pcall(function()
+		return profiler.get_memory_usage()
+	end)
+	if not memory_available then
+		print("[GameKit][LibraryBenchmark] profiler unavailable: " .. tostring(memory_before_or_failure))
+		timer.delay(0.1, false, function()
+			msg.post("@system:", "exit", { code = 1 })
+		end)
+		return
+	end
+	local memory_before_bytes = memory_before_or_failure
+	local loaded, modules_or_failure = pcall(load_modules)
+	if not loaded then
+		print("[GameKit][LibraryBenchmark] module load failed: " .. tostring(modules_or_failure))
+		timer.delay(0.1, false, function()
+			msg.post("@system:", "exit", { code = 1 })
+		end)
+		return
+	end
+	local modules = modules_or_failure
+	local composed, compose_failure = pcall(compose_reference_services, self, modules)
+	if not composed then
+		print("[GameKit][LibraryBenchmark] service composition failed: " .. tostring(compose_failure))
+		timer.delay(0.1, false, function()
+			msg.post("@system:", "exit", { code = 1 })
+		end)
+		return
+	end
+	collectgarbage("collect")
+	local lua_after_kb = collectgarbage("count")
+	local measured, memory_after_or_failure = pcall(function()
+		return profiler.get_memory_usage()
+	end)
+	if not measured then
+		print("[GameKit][LibraryBenchmark] profiler unavailable after composition: " .. tostring(memory_after_or_failure))
+		timer.delay(0.1, false, function()
+			msg.post("@system:", "exit", { code = 1 })
+		end)
+		return
+	end
+	local memory_after_bytes = memory_after_or_failure
+	print(string.format(
+		"[GameKit][LibraryBenchmark] version=%s services=13 init_cpu_ms=%.3f lua_before_kb=%.3f lua_after_kb=%.3f lua_delta_kb=%.3f memory_before_bytes=%d memory_after_bytes=%d memory_delta_bytes=%d",
+		modules.version.STRING,
+		(os.clock() - start_cpu) * 1000,
+		lua_before_kb,
+		lua_after_kb,
+		lua_after_kb - lua_before_kb,
+		memory_before_bytes,
+		memory_after_bytes,
+		memory_after_bytes - memory_before_bytes
+	))
+	timer.delay(0.1, false, function()
+		msg.post("@system:", "exit", { code = 0 })
+	end)
+end
+
+function final(self)
+	if self.game and self.game.is_initialized() then
+		self.game.shutdown()
+	end
+end

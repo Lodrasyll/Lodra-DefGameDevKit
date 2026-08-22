@@ -1,0 +1,90 @@
+local TITLE_MODEL = hash("title_model")
+local LOGICAL_INPUT = hash("logical_input")
+
+local function update_visuals(self)
+	local new_color = self.selection == 1
+		and vmath.vector4(0.2, 0.82, 0.72, 1)
+		or vmath.vector4(0.12, 0.16, 0.23, 1)
+	local continue_color
+	if not self.can_continue then
+		continue_color = vmath.vector4(0.08, 0.09, 0.12, 1)
+	elseif self.selection == 2 then
+		continue_color = vmath.vector4(0.2, 0.82, 0.72, 1)
+	else
+		continue_color = vmath.vector4(0.12, 0.16, 0.23, 1)
+	end
+	gui.set_color(self.new_game, new_color)
+	gui.set_color(self.continue, continue_color)
+	gui.set_color(
+		self.continue_text,
+		self.can_continue and vmath.vector4(1, 1, 1, 1) or vmath.vector4(0.35, 0.38, 0.45, 1)
+	)
+end
+
+local function send_intent(intent)
+	msg.post("main:/bootstrap#bootstrap", "ui_intent", { intent = intent })
+end
+
+local function activate_selection(self)
+	if self.selection == 1 then
+		send_intent("new_game")
+	elseif self.can_continue then
+		send_intent("continue")
+	end
+end
+
+local function move_selection(self, direction)
+	if not self.can_continue then
+		self.selection = 1
+	elseif direction ~= 0 then
+		self.selection = self.selection == 1 and 2 or 1
+	end
+	update_visuals(self)
+end
+
+local function handle_pointer(self, x, y)
+	if gui.pick_node(self.new_game, x, y) then
+		self.selection = 1
+		update_visuals(self)
+		activate_selection(self)
+		return true
+	end
+	if self.can_continue and gui.pick_node(self.continue, x, y) then
+		self.selection = 2
+		update_visuals(self)
+		activate_selection(self)
+		return true
+	end
+	return false
+end
+
+function init(self)
+	self.new_game = gui.get_node("new_game")
+	self.continue = gui.get_node("continue")
+	self.continue_text = gui.get_node("continue_text")
+	self.status = gui.get_node("status")
+	self.can_continue = false
+	self.selection = 1
+	update_visuals(self)
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == TITLE_MODEL then
+		self.can_continue = message.can_continue == true
+		self.selection = self.can_continue and 2 or 1
+		gui.set_text(self.status, self.can_continue and "SAVE DATA READY" or "NO SAVE DATA")
+		update_visuals(self)
+	elseif message_id == LOGICAL_INPUT and message.pressed then
+		if message.name == "up" then
+			move_selection(self, -1)
+		elseif message.name == "down" then
+			move_selection(self, 1)
+		elseif message.name == "confirm" then
+			if message.x and message.y then
+				handle_pointer(self, message.x, message.y)
+			else
+				activate_selection(self)
+			end
+		end
+	end
+end

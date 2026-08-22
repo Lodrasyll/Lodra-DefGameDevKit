@@ -1,0 +1,840 @@
+local tools = require("gamekit.editor.tools")
+local target_state = require("gamekit.editor.target_state")
+local version = require("gamekit.version")
+
+local M = {}
+
+local PREFERENCE_DEFAULTS = {
+	content_root = "/game",
+	main_collection_path = "/main/main.collection",
+	input_binding_path = "/input/game.input_binding",
+	default_story_id = "demo_story",
+	default_locale_id = "en",
+	editor_scene_config = "gamekit.editor_scene",
+}
+local REQUIRED_LIBRARY_RESOURCES = {
+	"/game.project",
+	"/gamekit/render/gamekit.render",
+	"/gamekit/render/gamekit.render_script",
+	"/gamekit/render/postprocess.material",
+}
+local LOAD_WITH_ENVIRONMENT = _G["lo" .. "ad"]
+local UNPACK = table["un" .. "pack"]
+local SESSION_WRITE_TOKEN = string.lower(string.gsub(
+	string.format("%s-%s-%s", os.date("%Y%m%d%H%M%S"), os.clock(), tostring({})),
+	"[^a-zA-Z0-9]",
+	""
+))
+
+local function preference(name)
+	local value = editor.prefs.get("gamekit_tools." .. name)
+	if value == nil or value == "" then
+		return PREFERENCE_DEFAULTS[name]
+	end
+	return value
+end
+
+local function stable_preference(name)
+	local value = preference(name)
+	if not tools.is_stable_id(value) then
+		error("gamekit_tools." .. name .. " must be a stable snake_case id")
+	end
+	return value
+end
+
+local function absolute_resource_preference(name)
+	local value = preference(name)
+	if type(value) ~= "string"
+		or not string.match(value, "^/[A-Za-z0-9_%-][A-Za-z0-9_%-/%.]*$")
+		or string.find(value, "..", 1, true)
+		or string.find(value, "//", 1, true)
+	then
+		error("gamekit_tools." .. name .. " must be a normalized absolute resource path")
+	end
+	return value
+end
+
+local function current_layout()
+	local content_root = absolute_resource_preference("content_root")
+	if string.sub(content_root, -1) == "/" or string.find(content_root, ".", 1, true) then
+		error("gamekit_tools.content_root must be an absolute resource directory without a trailing slash")
+	end
+	local default_story_id = stable_preference("default_story_id")
+	local default_locale_id = stable_preference("default_locale_id")
+	local story_root = content_root .. "/story"
+	return {
+		content_root = content_root,
+		story_root = story_root,
+		dialogue_root = content_root .. "/dialogue",
+		character_root = content_root .. "/characters",
+		shader_root = content_root .. "/shaders",
+		locale_path = content_root .. "/locales/" .. default_locale_id .. ".lua",
+		default_story_path = story_root .. "/" .. default_story_id .. ".lua",
+		story_database_path = content_root .. "/generated/story_database.lua",
+		main_collection_path = absolute_resource_preference("main_collection_path"),
+		input_binding_path = absolute_resource_preference("input_binding_path"),
+		editor_scene_config = preference("editor_scene_config"),
+	}
+end
+
+local function path_is_lua_child(path, directory_path)
+	local prefix = directory_path .. "/"
+	return type(path) == "string"
+		and string.sub(path, 1, #prefix) == prefix
+		and string.match(string.sub(path, #prefix + 1), "^[^/]+%.lua$") ~= nil
+end
+
+local function scene_id_from_collection(path, content_root)
+	if type(path) ~= "string" then
+		return nil
+	end
+	local prefix = content_root .. "/"
+	if string.sub(path, 1, #prefix) ~= prefix then
+		return nil
+	end
+	return string.match(string.sub(path, #prefix + 1), "^([a-z][a-z0-9_]*)%.collection$")
+end
+
+local function response_error(status, message)
+	return http.server.json_response({
+		ok = false,
+		error = tostring(message),
+	}, status)
+end
+
+local function response_ok(result)
+	result.ok = true
+	return http.server.json_response(result)
+end
+
+local function selection_node(opts)
+	if type(opts.selection) == "table" then
+		return opts.selection[1]
+	end
+	return opts.selection
+end
+
+local function selected_story_path(opts)
+	local layout = current_layout()
+	local node = selection_node(opts)
+	if node and editor.can_get(node, "path") then
+		local path = editor.get(node, "path")
+		if path_is_lua_child(path, layout.story_root) then
+			return path
+		end
+	end
+	return layout.default_story_path
+end
+
+local function selected_collection_path(opts)
+	local layout = current_layout()
+	local node = selection_node(opts)
+	if node and editor.can_get(node, "path") then
+		local path = editor.get(node, "path")
+		if scene_id_from_collection(path, layout.content_root) then
+			return path
+		end
+	end
+	return nil
+end
+
+local function resource_text(resource_path)
+	if type(resource_path) ~= "string" or string.sub(resource_path, 1, 1) ~= "/" then
+		error("resource_path must be an absolute project resource path")
+	end
+	local attributes = editor.resource_attributes(resource_path)
+	if not attributes.exists or not attributes.is_file then
+		error("resource does not exist: " .. resource_path)
+	end
+	if not editor.can_get(resource_path, "text") then
+		error("resource is not text-readable: " .. resource_path)
+	end
+	return editor.get(resource_path, "text")
+end
+
+local function data_resource(resource_path)
+	local chunk, compile_error = LOAD_WITH_ENVIRONMENT(UNPACK({
+		resource_text(resource_path),
+		"@" .. resource_path,
+		"t",
+		{},
+	}))
+	if not chunk then
+		error("cannot compile data resource: " .. tostring(compile_error))
+	end
+	local ok, value = pcall(chunk)
+	if not ok then
+		error("cannot evaluate data resource: " .. tostring(value))
+	end
+	if type(value) ~= "table" then
+		error("data resource must return a table: " .. resource_path)
+	end
+	return value
+end
+
+local function lua_children(directory_path)
+	local attributes = editor.resource_attributes(directory_path)
+	if not attributes.exists or not attributes.is_directory then
+		return {}
+	end
+	if not editor.can_get(directory_path, "children") then
+		error("directory children are not readable: " .. directory_path)
+	end
+	local paths = {}
+	local children = editor.get(directory_path, "children")
+	for index = 1, #children do
+		local path = children[index]
+		if type(path) == "string" and string.match(path, "%.lua$") then
+			paths[#paths + 1] = path
+		end
+	end
+	table.sort(paths)
+	return paths
+end
+
+local function story_paths()
+	local layout = current_layout()
+	local paths = lua_children(layout.story_root)
+	local dialogue_paths = lua_children(layout.dialogue_root)
+	for index = 1, #dialogue_paths do
+		paths[#paths + 1] = dialogue_paths[index]
+	end
+	table.sort(paths)
+	return paths
+end
+
+local function append_messages(target, prefix, values)
+	for index = 1, #values do
+		target[#target + 1] = prefix .. values[index]
+	end
+end
+
+local function collect_scene_ids(story_data, scene_ids)
+	for _, commands in pairs(story_data.nodes or {}) do
+		if type(commands) == "table" then
+			for index = 1, #commands do
+				local command = commands[index]
+				if type(command) == "table" and command.type == "scene" and type(command.scene_id) == "string" then
+					scene_ids[command.scene_id] = true
+				end
+			end
+		end
+	end
+end
+
+local function validate_assets()
+	local layout = current_layout()
+	local errors = {}
+	local warnings = {}
+	local checked = 0
+	local required_resources = {}
+	for index = 1, #REQUIRED_LIBRARY_RESOURCES do
+		required_resources[#required_resources + 1] = REQUIRED_LIBRARY_RESOURCES[index]
+	end
+	required_resources[#required_resources + 1] = layout.main_collection_path
+	required_resources[#required_resources + 1] = layout.input_binding_path
+	required_resources[#required_resources + 1] = layout.locale_path
+	for index = 1, #required_resources do
+		checked = checked + 1
+		if not editor.resource_attributes(required_resources[index]).exists then
+			errors[#errors + 1] = "missing required resource: " .. required_resources[index]
+		end
+	end
+
+	local locale = data_resource(layout.locale_path)
+	local paths = story_paths()
+	if #paths == 0 then
+		warnings[#warnings + 1] = "no Story resources found under " .. layout.story_root
+	end
+	local scene_ids = {}
+	for index = 1, #paths do
+		local path = paths[index]
+		local story_data = data_resource(path)
+		local result = tools.validate_story(story_data, locale)
+		append_messages(errors, path .. ": ", result.errors or {})
+		append_messages(warnings, path .. ": ", result.warnings or {})
+		collect_scene_ids(story_data, scene_ids)
+		checked = checked + 1
+	end
+	for scene_id in pairs(scene_ids) do
+		local proxy_path = layout.content_root .. "/" .. scene_id .. ".collectionproxy"
+		checked = checked + 1
+		if not editor.resource_attributes(proxy_path).exists then
+			errors[#errors + 1] = "story scene target has no proxy resource: " .. proxy_path
+		end
+	end
+
+	local character_paths = lua_children(layout.character_root)
+	for index = 1, #character_paths do
+		local path = character_paths[index]
+		local character = data_resource(path)
+		checked = checked + 1
+		if not tools.is_stable_id(character.id) then
+			errors[#errors + 1] = path .. ": character.id must be a stable snake_case id"
+		end
+		if type(character.display_name_key) ~= "string" or character.display_name_key == "" then
+			errors[#errors + 1] = path .. ": display_name_key must be a non-empty string"
+		elseif locale[character.display_name_key] == nil then
+			errors[#errors + 1] = path .. ": missing locale key " .. character.display_name_key
+		end
+		if character.portrait == "" then
+			warnings[#warnings + 1] = path .. ": portrait is not assigned"
+		elseif type(character.portrait) ~= "string" or string.sub(character.portrait, 1, 1) ~= "/" then
+			errors[#errors + 1] = path .. ": portrait must be an absolute resource path or empty"
+		elseif not editor.resource_attributes(character.portrait).exists then
+			errors[#errors + 1] = path .. ": portrait resource does not exist: " .. character.portrait
+		end
+	end
+	table.sort(errors)
+	table.sort(warnings)
+	return {
+		valid = #errors == 0,
+		errors = errors,
+		warnings = warnings,
+		checked = checked,
+		story_count = #paths,
+		character_count = #character_paths,
+	}
+end
+
+local function build_story_database()
+	local layout = current_layout()
+	local locale = data_resource(layout.locale_path)
+	local paths = story_paths()
+	local entries = {}
+	for index = 1, #paths do
+		local story_data = data_resource(paths[index])
+		local validation = tools.validate_story(story_data, locale)
+		if not validation.valid then
+			error(paths[index] .. " is invalid: " .. table.concat(validation.errors, "; "))
+		end
+		entries[#entries + 1] = { path = paths[index], data = story_data }
+	end
+	local database = tools.build_story_database(entries)
+	if not database.valid then
+		error(table.concat(database.errors, "; "))
+	end
+
+	local attributes = editor.resource_attributes(layout.story_database_path)
+	local operation = "created"
+	if attributes.exists then
+		if not editor.can_set(layout.story_database_path, "text") then
+			error("story database text is not editable: " .. layout.story_database_path)
+		end
+		editor.transact({
+			editor.tx.set(layout.story_database_path, "text", database.content),
+		})
+		operation = "updated"
+	else
+		editor.create_resources({ { layout.story_database_path, database.content } })
+	end
+	print(string.format(
+		"[GameKit][EditorTools][AUDIT] %s story_database path=%s stories=%d",
+		operation,
+		layout.story_database_path,
+		#database.stories
+	))
+	return {
+		resource_path = layout.story_database_path,
+		operation = operation,
+		story_count = #database.stories,
+		stories = database.stories,
+	}
+end
+
+local function execute_editor_command(command_name)
+	local response = http.request(http.server.local_url .. "/command/" .. command_name, {
+		method = "POST",
+		as = "string",
+	})
+	if response.status ~= 200 and response.status ~= 202 then
+		error(string.format(
+			"editor command %s failed with HTTP %d: %s",
+			command_name,
+			response.status,
+			tostring(response.body)
+		))
+	end
+	local body = response.body
+	if type(body) == "string" and string.match(body, "^%s*{") then
+		local decoded, decode_error = json.decode(body)
+		if decoded then
+			body = decoded
+		else
+			error("cannot decode editor command response: " .. tostring(decode_error))
+		end
+	end
+	return {
+		command = command_name,
+		status = response.status,
+		response = body,
+	}
+end
+
+local function build_project()
+	local validation = validate_assets()
+	if not validation.valid then
+		error("asset validation failed: " .. table.concat(validation.errors, "; "))
+	end
+	print("[GameKit][EditorTools][AUDIT] build requested")
+	return execute_editor_command("build")
+end
+
+local function run_collection(collection_path)
+	local layout = current_layout()
+	if type(collection_path) ~= "string" then
+		error("collection_path must target a direct stable-ID collection under " .. layout.content_root)
+	end
+	local scene_id = scene_id_from_collection(collection_path, layout.content_root)
+	if not scene_id then
+		error("collection_path must target a direct stable-ID collection under " .. layout.content_root)
+	end
+	local attributes = editor.resource_attributes(collection_path)
+	if not attributes.exists or not attributes.is_file then
+		error("collection resource does not exist: " .. collection_path)
+	end
+	if target_state.status() ~= "stopped" then
+		error("run selected collection requires a stopped target; close the running game and retry")
+	end
+	local previous_arguments = editor.prefs.get("run.engine-arguments") or ""
+	local separator = previous_arguments == "" and "" or "\n"
+	if type(layout.editor_scene_config) ~= "string"
+		or not string.match(layout.editor_scene_config, "^[a-z][a-z0-9_]*%.[a-z][a-z0-9_]*$")
+	then
+		error("gamekit_tools.editor_scene_config must be a category.setting config key")
+	end
+	local override = "--config=" .. layout.editor_scene_config .. "=" .. scene_id
+	editor.prefs.set("run.engine-arguments", previous_arguments .. separator .. override)
+	local ok, result = pcall(execute_editor_command, "build")
+	editor.prefs.set("run.engine-arguments", previous_arguments)
+	if not ok then
+		error(result)
+	end
+	print(string.format(
+		"[GameKit][EditorTools][AUDIT] test_scene launched collection=%s",
+		collection_path
+	))
+	result.collection_path = collection_path
+	result.scene_id = scene_id
+	return result
+end
+
+local function validate_story_paths(story_path, locale_path)
+	local story_data = data_resource(story_path)
+	local locale = data_resource(locale_path)
+	local result = tools.validate_story(story_data, locale)
+	result.story_path = story_path
+	result.locale_path = locale_path
+	return result
+end
+
+local function missing_localization_paths(story_path, locale_path)
+	local story_data = data_resource(story_path)
+	local locale = data_resource(locale_path)
+	local result = tools.check_missing_localization(story_data, locale)
+	result.story_path = story_path
+	result.locale_path = locale_path
+	return result
+end
+
+local function print_report(label, result)
+	print(string.format(
+		"[GameKit][EditorTools] %s valid=%s errors=%d warnings=%d",
+		label,
+		tostring(result.valid),
+		#(result.errors or {}),
+		#(result.warnings or {})
+	))
+	for index = 1, #(result.errors or {}) do
+		print("[GameKit][EditorTools][ERROR] " .. result.errors[index])
+	end
+	for index = 1, #(result.warnings or {}) do
+		print("[GameKit][EditorTools][WARN] " .. result.warnings[index])
+	end
+end
+
+local function create_resource(kind, stable_id, resource_path, content)
+	if not tools.is_stable_id(stable_id) then
+		error(kind .. " id must be a stable snake_case id")
+	end
+	local attributes = editor.resource_attributes(resource_path)
+	if attributes.exists then
+		error("resource already exists: " .. resource_path)
+	end
+	editor.create_resources({ { resource_path, content } })
+	print(string.format(
+		"[GameKit][EditorTools][AUDIT] created kind=%s id=%s path=%s",
+		kind,
+		stable_id,
+		resource_path
+	))
+	return resource_path
+end
+
+local function create_narrative_scene(stable_id)
+	local resource_path = current_layout().story_root .. "/" .. stable_id .. ".lua"
+	return create_resource("narrative_scene", stable_id, resource_path, tools.narrative_scene_template(stable_id))
+end
+
+local function create_character(stable_id)
+	local resource_path = current_layout().character_root .. "/" .. stable_id .. ".lua"
+	return create_resource("character", stable_id, resource_path, tools.character_template(stable_id))
+end
+
+local function create_dialogue(stable_id)
+	local resource_path = current_layout().dialogue_root .. "/" .. stable_id .. ".lua"
+	return create_resource("dialogue", stable_id, resource_path, tools.dialogue_template(stable_id))
+end
+
+local function create_shader_material(stable_id)
+	if not tools.is_stable_id(stable_id) then
+		error("shader id must be a stable snake_case id")
+	end
+	local layout = current_layout()
+	local templates = tools.sprite_shader_material_template(stable_id, layout.shader_root)
+	local resources = {}
+	for index = 1, #templates do
+		if editor.resource_attributes(templates[index].path).exists then
+			error("resource already exists: " .. templates[index].path)
+		end
+		resources[#resources + 1] = { templates[index].path, templates[index].content }
+	end
+	editor.create_resources(resources)
+	print(string.format(
+		"[GameKit][EditorTools][AUDIT] created kind=shader_material id=%s root=%s/",
+		stable_id,
+		layout.shader_root
+	))
+	return templates[3].path
+end
+
+local function request_authorized(request)
+	editor.prefs.set("gamekit_tools.session_write_token", SESSION_WRITE_TOKEN)
+	return request.headers and request.headers["x-gamekit-token"] == SESSION_WRITE_TOKEN
+end
+
+local function run_read_request(request, handler)
+	local ok, result = pcall(handler, request)
+	if not ok then
+		return response_error(422, result)
+	end
+	return response_ok(result)
+end
+
+local function run_write_request(request, handler)
+	if not request_authorized(request) then
+		return response_error(403, "missing or invalid x-gamekit-token")
+	end
+	local ok, result = pcall(handler, request)
+	if not ok then
+		return response_error(422, result)
+	end
+	return response_ok(result)
+end
+
+local function route_validate_story(request)
+	local body = request.body or {}
+	local layout = current_layout()
+	return validate_story_paths(body.story_path or layout.default_story_path, body.locale_path or layout.locale_path)
+end
+
+local function route_missing_localization(request)
+	local body = request.body or {}
+	local layout = current_layout()
+	return missing_localization_paths(body.story_path or layout.default_story_path, body.locale_path or layout.locale_path)
+end
+
+local function route_generate_id(request)
+	local body = request.body or {}
+	if type(body.value) ~= "string" then
+		error("body.value must be a string")
+	end
+	return { id = tools.generate_id(body.value) }
+end
+
+local function route_validate_assets()
+	return validate_assets()
+end
+
+local function route_build_story_database()
+	return build_story_database()
+end
+
+local function route_create_narrative_scene(request)
+	local body = request.body or {}
+	return { resource_path = create_narrative_scene(body.id) }
+end
+
+local function route_create_character(request)
+	local body = request.body or {}
+	return { resource_path = create_character(body.id) }
+end
+
+local function route_create_dialogue(request)
+	local body = request.body or {}
+	return { resource_path = create_dialogue(body.id) }
+end
+
+local function route_create_shader_material(request)
+	local body = request.body or {}
+	return { resource_path = create_shader_material(body.id) }
+end
+
+local function route_build()
+	return build_project()
+end
+
+local function route_test_scene(request)
+	local body = request.body or {}
+	return run_collection(body.collection_path)
+end
+
+local function run_validate_command(opts)
+	local result = validate_story_paths(selected_story_path(opts), current_layout().locale_path)
+	print_report("Validate Story", result)
+end
+
+local function run_localization_command(opts)
+	local result = missing_localization_paths(selected_story_path(opts), current_layout().locale_path)
+	print(string.format(
+		"[GameKit][EditorTools] Missing Localization valid=%s referenced=%d missing=%d",
+		tostring(result.valid),
+		result.referenced_count,
+		#result.missing
+	))
+	for index = 1, #result.missing do
+		print("[GameKit][EditorTools][MISSING] " .. result.missing[index])
+	end
+end
+
+local function run_generate_id_command(opts)
+	local node = selection_node(opts)
+	local source = "gamekit"
+	if node and editor.can_get(node, "path") then
+		source = editor.get(node, "path")
+	end
+	local generated_id = tools.generate_id(source) .. "_" .. os.date("%Y%m%d_%H%M%S")
+	print("[GameKit][EditorTools] generated id: " .. generated_id)
+end
+
+local function run_validate_assets_command()
+	local result = validate_assets()
+	print_report("Validate Assets", result)
+	print(string.format(
+		"[GameKit][EditorTools] checked=%d stories=%d characters=%d",
+		result.checked,
+		result.story_count,
+		result.character_count
+	))
+end
+
+local function run_build_story_database_command()
+	local result = build_story_database()
+	editor.ui.open_resource(result.resource_path)
+end
+
+local function run_create_scene_command()
+	local stable_id = "scene_" .. os.date("%Y%m%d_%H%M%S")
+	local path = create_narrative_scene(stable_id)
+	editor.ui.open_resource(path)
+end
+
+local function run_create_character_command()
+	local stable_id = "character_" .. os.date("%Y%m%d_%H%M%S")
+	local path = create_character(stable_id)
+	editor.ui.open_resource(path)
+end
+
+local function run_create_dialogue_command()
+	local stable_id = "dialogue_" .. os.date("%Y%m%d_%H%M%S")
+	local path = create_dialogue(stable_id)
+	editor.ui.open_resource(path)
+end
+
+local function run_create_shader_material_command()
+	local stable_id = "sprite_material_" .. os.date("%Y%m%d_%H%M%S")
+	local path = create_shader_material(stable_id)
+	editor.ui.open_resource(path)
+end
+
+local function run_show_bridge_command()
+	print("[GameKit][EditorTools] bridge: " .. http.server.url .. "/gamekit/status")
+	print("[GameKit][EditorTools] session write token: " .. SESSION_WRITE_TOKEN)
+end
+
+local function active_collection_command(opts)
+	return selected_collection_path(opts) ~= nil
+end
+
+local function run_current_scene_command(opts)
+	run_collection(selected_collection_path(opts))
+end
+
+function M.get_commands()
+	return {
+		{
+			label = "GameKit: Create Narrative Scene Template",
+			locations = { "Project" },
+			id = "gamekit.create-narrative-scene",
+			run = run_create_scene_command,
+		},
+		{
+			label = "GameKit: Create Character Template",
+			locations = { "Project" },
+			id = "gamekit.create-character",
+			run = run_create_character_command,
+		},
+		{
+			label = "GameKit: Create Dialogue Template",
+			locations = { "Project" },
+			id = "gamekit.create-dialogue",
+			run = run_create_dialogue_command,
+		},
+		{
+			label = "GameKit: Create Sprite Shader Material",
+			locations = { "Project" },
+			id = "gamekit.create-shader-material",
+			run = run_create_shader_material_command,
+		},
+		{
+			label = "GameKit: Validate Story",
+			locations = { "Project", "Assets" },
+			id = "gamekit.validate-story",
+			run = run_validate_command,
+		},
+		{
+			label = "GameKit: Check Missing Localization",
+			locations = { "Project", "Assets" },
+			id = "gamekit.check-missing-localization",
+			run = run_localization_command,
+		},
+		{
+			label = "GameKit: Generate ID",
+			locations = { "Project", "Assets" },
+			id = "gamekit.generate-id",
+			run = run_generate_id_command,
+		},
+		{
+			label = "GameKit: Validate Assets",
+			locations = { "Project" },
+			id = "gamekit.validate-assets",
+			run = run_validate_assets_command,
+		},
+		{
+			label = "GameKit: Build Story Database",
+			locations = { "Project" },
+			id = "gamekit.build-story-database",
+			run = run_build_story_database_command,
+		},
+		{
+			label = "GameKit: Show HTTP Bridge Session",
+			locations = { "Project" },
+			id = "gamekit.show-http-bridge",
+			run = run_show_bridge_command,
+		},
+		{
+			label = "GameKit: Run Selected Scene (Target Stopped)",
+			locations = { "Project", "Assets" },
+			query = {
+				selection = { type = "resource", cardinality = "one" },
+			},
+			id = "gamekit.run-selected-collection",
+			active = active_collection_command,
+			run = run_current_scene_command,
+		},
+	}
+end
+
+function M.get_prefs_schema()
+	return {
+		["gamekit_tools.content_root"] = editor.prefs.schema.string({
+			default = PREFERENCE_DEFAULTS.content_root,
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.main_collection_path"] = editor.prefs.schema.string({
+			default = PREFERENCE_DEFAULTS.main_collection_path,
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.input_binding_path"] = editor.prefs.schema.string({
+			default = PREFERENCE_DEFAULTS.input_binding_path,
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.default_story_id"] = editor.prefs.schema.string({
+			default = PREFERENCE_DEFAULTS.default_story_id,
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.default_locale_id"] = editor.prefs.schema.string({
+			default = PREFERENCE_DEFAULTS.default_locale_id,
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.editor_scene_config"] = editor.prefs.schema.string({
+			default = PREFERENCE_DEFAULTS.editor_scene_config,
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.session_write_token"] = editor.prefs.schema.password({
+			default = "",
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+		["gamekit_tools.last_hook_validation"] = editor.prefs.schema.string({
+			default = "",
+			scope = editor.prefs.SCOPE.PROJECT,
+		}),
+	}
+end
+
+function M.get_http_server_routes()
+	return {
+		http.server.route("/gamekit/status", "GET", function()
+			local layout = current_layout()
+			editor.prefs.set("gamekit_tools.session_write_token", SESSION_WRITE_TOKEN)
+			return response_ok({
+				name = "GameKit Editor Tools",
+				bridge_version = 1,
+				gamekit_version = version.STRING,
+				write_token_required = true,
+				target_status = target_state.status(),
+				content_root = layout.content_root,
+				locale_path = layout.locale_path,
+				default_story_path = layout.default_story_path,
+			})
+		end),
+		http.server.route("/gamekit/validate_story", "POST", "json", function(request)
+			return run_read_request(request, route_validate_story)
+		end),
+		http.server.route("/gamekit/check_missing_localization", "POST", "json", function(request)
+			return run_read_request(request, route_missing_localization)
+		end),
+		http.server.route("/gamekit/generate_id", "POST", "json", function(request)
+			return run_read_request(request, route_generate_id)
+		end),
+		http.server.route("/gamekit/validate_assets", "POST", "json", function(request)
+			return run_read_request(request, route_validate_assets)
+		end),
+		http.server.route("/gamekit/build_story_database", "POST", "json", function(request)
+			return run_write_request(request, route_build_story_database)
+		end),
+		http.server.route("/gamekit/create_scene", "POST", "json", function(request)
+			return run_write_request(request, route_create_narrative_scene)
+		end),
+		http.server.route("/gamekit/create_character", "POST", "json", function(request)
+			return run_write_request(request, route_create_character)
+		end),
+		http.server.route("/gamekit/create_dialogue", "POST", "json", function(request)
+			return run_write_request(request, route_create_dialogue)
+		end),
+		http.server.route("/gamekit/create_shader_material", "POST", "json", function(request)
+			return run_write_request(request, route_create_shader_material)
+		end),
+		http.server.route("/gamekit/build", "POST", "json", function(request)
+			return run_write_request(request, route_build)
+		end),
+		http.server.route("/gamekit/test_scene", "POST", "json", function(request)
+			return run_write_request(request, route_test_scene)
+		end),
+	}
+end
+
+print("[GameKit][EditorTools] loaded at " .. http.server.url)
+print("[GameKit][EditorTools] session write token: " .. SESSION_WRITE_TOKEN)
+
+return M

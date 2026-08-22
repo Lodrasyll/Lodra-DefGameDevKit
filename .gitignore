@@ -1,0 +1,16 @@
+/.editor_settings
+/.internal
+/build
+/dist
+__pycache__/
+.externalToolBuilders
+.DS_Store
+Thumbs.db
+.lock-wscript
+*.pyc
+.project
+.cproject
+/builtins
+.deps/**
+.vscode/
+/debugger/

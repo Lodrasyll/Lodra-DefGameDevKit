@@ -1,0 +1,14 @@
+name: "main"
+instances {
+  id: "bootstrap"
+  prototype: "/main/bootstrap.go"
+}
+instances {
+  id: "audio"
+  prototype: "/main/audio.go"
+}
+instances {
+  id: "postprocess"
+  prototype: "/gamekit/render/postprocess.go"
+}
+scale_along_z: 0

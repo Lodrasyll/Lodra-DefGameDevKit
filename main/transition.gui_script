@@ -1,0 +1,67 @@
+local FADE_OUT = hash("transition_fade_out")
+local FADE_IN = hash("transition_fade_in")
+local CANCEL = hash("transition_cancel")
+local SCREEN_FLASH = hash("screen_flash")
+local SCREEN_FLASH_CANCEL = hash("screen_flash_cancel")
+
+local function finish(self, phase)
+	if phase == "fade_in" then
+		gui.set_enabled(self.mask, false)
+	end
+	msg.post("main:/bootstrap#bootstrap", "transition_finished", { phase = phase })
+end
+
+local function animate(self, phase, target_alpha, duration)
+	gui.cancel_animations(self.mask, "color.w")
+	gui.set_enabled(self.mask, true)
+	gui.animate(
+		self.mask,
+		"color.w",
+		target_alpha,
+		gui.EASING_INOUTQUAD,
+		duration,
+		0,
+		function()
+			finish(self, phase)
+		end
+	)
+end
+
+local function flash(self, color, duration)
+	gui.cancel_animations(self.flash, "color.w")
+	gui.set_color(self.flash, color)
+	gui.set_enabled(self.flash, true)
+	gui.set(self.flash, "color.w", color.w)
+	gui.animate(
+		self.flash,
+		"color.w",
+		0,
+		gui.EASING_OUTQUAD,
+		duration,
+		0,
+		function()
+			gui.set_enabled(self.flash, false)
+		end
+	)
+end
+
+function init(self)
+	self.mask = gui.get_node("mask")
+	self.flash = gui.get_node("flash")
+	gui.set_enabled(self.flash, false)
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == FADE_OUT then
+		animate(self, "fade_out", 1, message.duration)
+	elseif message_id == FADE_IN then
+		animate(self, "fade_in", 0, message.duration)
+	elseif message_id == CANCEL then
+		gui.cancel_animations(self.mask)
+	elseif message_id == SCREEN_FLASH then
+		flash(self, message.color, message.duration)
+	elseif message_id == SCREEN_FLASH_CANCEL then
+		gui.cancel_animations(self.flash)
+		gui.set_enabled(self.flash, false)
+	end
+end

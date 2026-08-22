@@ -1,0 +1,289 @@
+script: "/main/system_menu.gui_script"
+fonts {
+  name: "unbounded"
+  font: "/assets/fonts/Unbounded-ExtraBold-50.font"
+}
+nodes {
+  position {
+    x: 480.0
+    y: 320.0
+  }
+  size {
+    x: 960.0
+    y: 640.0
+  }
+  color {
+    x: 0.01
+    y: 0.015
+    z: 0.025
+    w: 0.78
+  }
+  type: TYPE_BOX
+  id: "system_menu"
+  adjust_mode: ADJUST_MODE_STRETCH
+  inherit_alpha: true
+  enabled: false
+}
+nodes {
+  position {
+    y: 20.0
+  }
+  size {
+    x: 520.0
+    y: 410.0
+  }
+  color {
+    x: 0.045
+    y: 0.065
+    z: 0.105
+    w: 0.98
+  }
+  type: TYPE_BOX
+  id: "pause_panel"
+  parent: "system_menu"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: 145.0
+  }
+  scale {
+    x: 0.9
+    y: 0.9
+  }
+  size {
+    x: 500.0
+    y: 70.0
+  }
+  type: TYPE_TEXT
+  text: "PAUSED"
+  font: "unbounded"
+  id: "pause_title"
+  parent: "pause_panel"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: 35.0
+  }
+  size {
+    x: 340.0
+    y: 64.0
+  }
+  color {
+    x: 0.2
+    y: 0.82
+    z: 0.72
+  }
+  type: TYPE_BOX
+  id: "resume"
+  parent: "pause_panel"
+  inherit_alpha: true
+}
+nodes {
+  size {
+    x: 340.0
+    y: 64.0
+  }
+  scale {
+    x: 0.52
+    y: 0.52
+  }
+  type: TYPE_TEXT
+  text: "RESUME"
+  font: "unbounded"
+  id: "resume_text"
+  parent: "resume"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: -55.0
+  }
+  size {
+    x: 340.0
+    y: 64.0
+  }
+  color {
+    x: 0.12
+    y: 0.16
+    z: 0.23
+  }
+  type: TYPE_BOX
+  id: "settings"
+  parent: "pause_panel"
+  inherit_alpha: true
+}
+nodes {
+  size {
+    x: 340.0
+    y: 64.0
+  }
+  scale {
+    x: 0.52
+    y: 0.52
+  }
+  type: TYPE_TEXT
+  text: "SETTINGS"
+  font: "unbounded"
+  id: "settings_text"
+  parent: "settings"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: 20.0
+  }
+  size {
+    x: 560.0
+    y: 440.0
+  }
+  color {
+    x: 0.045
+    y: 0.065
+    z: 0.105
+    w: 0.98
+  }
+  type: TYPE_BOX
+  id: "settings_panel"
+  parent: "system_menu"
+  inherit_alpha: true
+  enabled: false
+}
+nodes {
+  position {
+    y: 160.0
+  }
+  scale {
+    x: 0.82
+    y: 0.82
+  }
+  size {
+    x: 520.0
+    y: 70.0
+  }
+  type: TYPE_TEXT
+  text: "SETTINGS"
+  font: "unbounded"
+  id: "settings_title"
+  parent: "settings_panel"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: 55.0
+  }
+  size {
+    x: 400.0
+    y: 64.0
+  }
+  color {
+    x: 0.2
+    y: 0.82
+    z: 0.72
+  }
+  type: TYPE_BOX
+  id: "mute"
+  parent: "settings_panel"
+  inherit_alpha: true
+}
+nodes {
+  size {
+    x: 400.0
+    y: 64.0
+  }
+  scale {
+    x: 0.44
+    y: 0.44
+  }
+  type: TYPE_TEXT
+  text: "AUDIO ON"
+  font: "unbounded"
+  id: "mute_text"
+  parent: "mute"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: -20.0
+  }
+  scale {
+    x: 0.34
+    y: 0.34
+  }
+  size {
+    x: 1100.0
+    y: 50.0
+  }
+  color {
+    x: 0.62
+    y: 0.72
+    z: 0.82
+  }
+  type: TYPE_TEXT
+  text: "MASTER VOLUME 100%  [A/D]"
+  font: "unbounded"
+  id: "volume_text"
+  parent: "settings_panel"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: -105.0
+  }
+  size {
+    x: 400.0
+    y: 64.0
+  }
+  color {
+    x: 0.12
+    y: 0.16
+    z: 0.23
+  }
+  type: TYPE_BOX
+  id: "back"
+  parent: "settings_panel"
+  inherit_alpha: true
+}
+nodes {
+  size {
+    x: 400.0
+    y: 64.0
+  }
+  scale {
+    x: 0.5
+    y: 0.5
+  }
+  type: TYPE_TEXT
+  text: "BACK"
+  font: "unbounded"
+  id: "back_text"
+  parent: "back"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    y: -270.0
+  }
+  scale {
+    x: 0.27
+    y: 0.27
+  }
+  size {
+    x: 1800.0
+    y: 45.0
+  }
+  color {
+    x: 0.42
+    y: 0.48
+    z: 0.58
+  }
+  type: TYPE_TEXT
+  text: "ARROWS/WASD + ENTER  •  P/ESC TO CLOSE"
+  font: "unbounded"
+  id: "menu_hint"
+  parent: "system_menu"
+  inherit_alpha: true
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT

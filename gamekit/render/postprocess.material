@@ -1,0 +1,111 @@
+name: "gamekit_postprocess"
+tags: "gamekit_post"
+vertex_program: "/gamekit/render/postprocess.vp"
+fragment_program: "/gamekit/render/postprocess.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+vertex_constants {
+  name: "mtx_worldviewproj"
+  type: CONSTANT_TYPE_WORLDVIEWPROJ
+}
+fragment_constants {
+  name: "post_amounts"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "post_secondary"
+  type: CONSTANT_TYPE_USER
+  value {
+    y: 6.0
+  }
+}
+fragment_constants {
+  name: "post_settings_0"
+  type: CONSTANT_TYPE_USER
+  value {
+    x: 0.45
+    y: 1.5
+    z: 2.0
+    w: 24.0
+  }
+}
+fragment_constants {
+  name: "post_settings_1"
+  type: CONSTANT_TYPE_USER
+  value {
+    x: 12.0
+  }
+}
+fragment_constants {
+  name: "post_vignette_color"
+  type: CONSTANT_TYPE_USER
+  value {
+    x: 0.015
+    y: 0.02
+    z: 0.04
+    w: 1.0
+  }
+}
+fragment_constants {
+  name: "post_resolution"
+  type: CONSTANT_TYPE_USER
+  value {
+    x: 960.0
+    y: 640.0
+  }
+}
+fragment_constants {
+  name: "lighting_settings"
+  type: CONSTANT_TYPE_USER
+  value {
+    y: 0.25
+  }
+}
+fragment_constants {
+  name: "lighting_ambient"
+  type: CONSTANT_TYPE_USER
+  value {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+}
+fragment_constants {
+  name: "light_position_0"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_position_1"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_position_2"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_position_3"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_color_0"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_color_1"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_color_2"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "light_color_3"
+  type: CONSTANT_TYPE_USER
+}
+samplers {
+  name: "scene_sampler"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}

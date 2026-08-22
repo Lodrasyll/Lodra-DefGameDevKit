@@ -1,0 +1,6 @@
+default_animation: "character_purple_idle"
+material: "/gamekit/fx/gamekit_sprite.material"
+textures {
+  sampler: "texture_sampler"
+  texture: "/game/fx/demo_character.atlas"
+}

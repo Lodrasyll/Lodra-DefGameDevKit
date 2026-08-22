@@ -1,0 +1,996 @@
+local game = require("gamekit.game")
+local audio = require("gamekit.audio.audio")
+local camera = require("gamekit.camera.camera")
+local fx_benchmark = require("gamekit.fx.benchmark")
+local fx = require("gamekit.fx.fx")
+local input = require("gamekit.input.input")
+local interaction = require("gamekit.interaction.interaction")
+local localization = require("gamekit.localization.localization")
+local narrative = require("gamekit.narrative.narrative")
+local narrative_context = require("gamekit.narrative.context")
+local presentation_commands = require("gamekit.narrative.presentation_commands")
+local scene_command = require("gamekit.narrative.scene_command")
+local sequence = require("gamekit.sequence.sequence")
+local transition = require("gamekit.presentation.transition")
+local save = require("gamekit.save.save")
+local scene = require("gamekit.scene.scene")
+local state = require("gamekit.state.state")
+local screen = require("gamekit.ui.screen")
+local core_test = require("gamekit.tests.core_test")
+local foundation_test = require("gamekit.tests.foundation_test")
+local narrative_test = require("gamekit.tests.narrative_test")
+local presentation_test = require("gamekit.tests.presentation_test")
+local demo_story = require("game.story.demo_story")
+local english = require("game.locales.en")
+
+local DIALOGUE_OWNER = "bootstrap.dialogue"
+local GAMEPLAY_OWNER = "bootstrap.gameplay"
+local TITLE_OWNER = "bootstrap.title"
+local TRANSITION_OWNER = "bootstrap.transition"
+local UI_INTENT = hash("ui_intent")
+local NARRATIVE_INTENT = hash("narrative_intent")
+local INTERACTION_REGISTER = hash("interaction_register")
+local INTERACTION_UNREGISTER = hash("interaction_unregister")
+local FX_REGISTER = hash("fx_register")
+local FX_UNREGISTER = hash("fx_unregister")
+
+local function capture_save(self)
+	local narrative_snapshot = nil
+	if self.narrative_state.runner.story then
+		narrative_snapshot = game.service("narrative").snapshot()
+	end
+	return {
+		audio_settings = audio.snapshot_settings(self.audio_state),
+		current_scene = scene.current(self.scene_state),
+		narrative = narrative_snapshot,
+		state = state.snapshot_persistent(self.state_state),
+	}
+end
+
+local function validate_game_payload(payload)
+	if type(payload.current_scene) ~= "string" then
+		return false, "current_scene must be a string"
+	end
+	if payload.current_scene ~= "scene_a" and payload.current_scene ~= "scene_b" then
+		return false, "current_scene is unknown"
+	end
+	if type(payload.state) ~= "table" then
+		return false, "state must be a table"
+	end
+	if type(payload.state.global) ~= "table" or type(payload.state.scene) ~= "table" then
+		return false, "persistent state domains are missing"
+	end
+	if payload.narrative ~= nil and type(payload.narrative) ~= "table" then
+		return false, "narrative snapshot must be a table when provided"
+	end
+	if payload.audio_settings ~= nil and type(payload.audio_settings) ~= "table" then
+		return false, "audio_settings must be a table when provided"
+	end
+	return true
+end
+
+local function restore_save(self, payload)
+	state.restore_persistent(self.state_state, payload.state)
+	if payload.audio_settings then
+		audio.restore_settings(self.audio_state, payload.audio_settings)
+	end
+	if payload.narrative then
+		local restored, restore_error = game.service("narrative").restore(
+			"demo_chapter",
+			payload.narrative
+		)
+		if not restored then
+			error("[GameKit] narrative restore failed: " .. tostring(restore_error), 0)
+		end
+		local waiting = payload.narrative.waiting
+		if waiting and waiting.kind == "external" and waiting.scene_id then
+			self.pending_narrative_external = waiting.external_id
+			self.restored_scene_override = waiting.scene_id
+		end
+	end
+end
+
+local function show_dialogue(self, presentation)
+	if not self.dialogue_input_token then
+		self.dialogue_input_token = input.push_context(
+			self.input_state,
+			input.CONTEXT.DIALOGUE,
+			DIALOGUE_OWNER
+		)
+	end
+
+	local localizer = game.service("localization")
+	local message = {
+		kind = presentation.kind,
+		speaker = localizer.text("story.demo." .. (presentation.speaker_id or "guide")),
+	}
+	if presentation.kind == "say" then
+		message.text = localizer.text(presentation.text_key)
+	elseif presentation.kind == "choice" then
+		message.option_count = math.min(#presentation.options, 3)
+		for index = 1, message.option_count do
+			local option = presentation.options[index]
+			message["option_" .. index .. "_id"] = option.id
+			message["option_" .. index .. "_text"] = localizer.text(option.text_key)
+		end
+	end
+	msg.post("#dialogue", "dialogue_show", message)
+end
+
+local function hide_dialogue(self)
+	msg.post("#dialogue", "dialogue_hide")
+	if self.dialogue_input_token then
+		input.pop_context(self.input_state, self.dialogue_input_token, DIALOGUE_OWNER)
+		self.dialogue_input_token = nil
+	end
+end
+
+local function on_narrative_set(self, variable_name, value)
+	state.set(
+		self.state_state,
+		state.DOMAIN.GLOBAL,
+		"narrative.variables." .. variable_name,
+		value
+	)
+end
+
+local function finish_transition(self)
+	if not self.transition_input_token then
+		return
+	end
+	input.pop_context(self.input_state, self.transition_input_token, TRANSITION_OWNER)
+	self.transition_input_token = nil
+end
+
+local function release_title_context(self)
+	if not self.title_input_token then
+		return
+	end
+	input.pop_context(self.input_state, self.title_input_token, TITLE_OWNER)
+	self.title_input_token = nil
+end
+
+local function request_scene(self, scene_id)
+	if not self.transition_input_token then
+		self.transition_input_token = input.push_context(
+			self.input_state,
+			input.CONTEXT.CUTSCENE,
+			TRANSITION_OWNER
+		)
+	end
+	scene.go_to(self.scene_state, scene_id)
+end
+
+local function settings_model(self)
+	return {
+		master_volume = self.audio_state.master_volume,
+		muted = self.audio_state.muted,
+	}
+end
+
+local function play_ui_sound(self)
+	audio.play(self.audio_state, "ui_select", { owner = "ui" })
+end
+
+local function open_pause(self)
+	if scene.current(self.scene_state) == "title"
+		or self.scene_state.phase ~= "active"
+		or screen.current(self.screen_state)
+	then
+		return false
+	end
+	scene.set_paused(self.scene_state, true)
+	state.set_paused(self.state_state, true)
+	sequence.set_paused(self.sequence_state, true)
+	fx.set_paused(self.fx_state, true)
+	camera.set_paused(self.camera_state, true)
+	game.service("narrative").pause()
+	audio.pause_category(self.audio_state, audio.CATEGORY.MUSIC, true)
+	audio.pause_category(self.audio_state, audio.CATEGORY.AMBIENCE, true)
+	screen.show(self.screen_state, "pause", settings_model(self))
+	return true
+end
+
+local function close_pause(self)
+	if screen.current(self.screen_state) == "settings" then
+		screen.hide(self.screen_state, "settings")
+	end
+	if screen.current(self.screen_state) ~= "pause" then
+		return false
+	end
+	screen.hide(self.screen_state, "pause")
+	audio.pause_category(self.audio_state, audio.CATEGORY.MUSIC, false)
+	audio.pause_category(self.audio_state, audio.CATEGORY.AMBIENCE, false)
+	game.service("narrative").resume()
+	state.set_paused(self.state_state, false)
+	sequence.set_paused(self.sequence_state, false)
+	fx.set_paused(self.fx_state, false)
+	camera.set_paused(self.camera_state, false)
+	scene.set_paused(self.scene_state, false)
+	return true
+end
+
+local function complete_sequence_external(self, external_id)
+	self.active_sequence_externals[external_id] = nil
+	local completed, completion_error = game.service("narrative").complete_external(external_id)
+	if not completed then
+		print("[GameKit][Bootstrap] sequence completion failed: " .. tostring(completion_error))
+	end
+end
+
+local function run_arrival_sequence(self, external_id)
+	local camera_api = game.service("camera")
+	local fx_api = game.service("fx")
+	local owner = "scene." .. tostring(scene.current(self.scene_state))
+	fx_api.set(hash("scene_b_character"), {
+		palette = 0.2,
+		palette_levels = 5,
+		outline = 0.85,
+		outline_width = 1,
+		outline_color = vmath.vector4(0.16, 0.08, 0.28, 1),
+	})
+	fx_api.play(hash("scene_b_character"), "dissolve", {
+		from = 1,
+		to = 0,
+		duration = 0.36,
+		owner = owner,
+		color = vmath.vector4(1, 0.35, 0.05, 0.08),
+	})
+	fx_api.post_play("vignette", {
+		from = 0,
+		to = 0.38,
+		duration = 0.36,
+		owner = owner,
+		softness = 0.5,
+		color = vmath.vector4(0.025, 0.015, 0.06, 1),
+	})
+	fx_api.post_play("chromatic", {
+		from = 0.65,
+		to = 0,
+		duration = 0.36,
+		owner = owner,
+		offset = 3,
+	})
+	local handle = game.service("sequence").play(sequence.serial({
+		sequence.call(function()
+			audio.play(self.audio_state, "magic", { owner = owner })
+			camera_api.shake(0.008, 0.18)
+		end),
+		sequence.tween(1, 1.08, 0.16, function(value)
+			camera_api.set_zoom(value)
+		end, { easing = "outquad" }),
+		sequence.tween(1.08, 1, 0.2, function(value)
+			camera_api.set_zoom(value)
+		end, { easing = "inoutquad" }),
+	}), {
+		owner = owner,
+		on_complete = function()
+			complete_sequence_external(self, external_id)
+		end,
+		on_cancel = function()
+			self.pending_cancelled_sequence_external = external_id
+		end,
+	})
+	self.active_sequence_externals[external_id] = handle
+end
+
+local function on_narrative_audio(self, command)
+	local action = command.action or "play"
+	if action == "play" then
+		audio.play(self.audio_state, command.clip_id, {
+			fade_in = command.duration,
+			owner = "narrative",
+		})
+	elseif action == "stop" then
+		audio.stop(self.audio_state, command.playback_id, command.duration)
+	elseif action == "crossfade" then
+		audio.crossfade(
+			self.audio_state,
+			command.category,
+			command.clip_id,
+			command.duration,
+			{ owner = "narrative" }
+		)
+	end
+end
+
+local function on_narrative_camera(self, command)
+	local camera_api = game.service("camera")
+	if command.action == "move" then
+		camera_api.move_to(vmath.vector3(command.x, command.y, command.z or 0), command.duration, command.easing)
+	elseif command.action == "zoom" then
+		camera_api.set_zoom(command.zoom)
+	elseif command.action == "follow" then
+		camera_api.follow(hash(command.target), {
+			lerp = command.lerp,
+			offset = vmath.vector3(command.offset_x or 0, command.offset_y or 0, 0),
+		})
+	elseif command.action == "shake" then
+		camera_api.shake(command.intensity, command.duration)
+	elseif command.action == "reset" then
+		camera_api.reset_effects()
+	end
+end
+
+local function on_narrative_signal(self, signal_name, payload)
+	if signal_name == "narrative.scene_requested" then
+		self.pending_narrative_external = payload.external_id
+		request_scene(self, payload.scene_id)
+	elseif signal_name == "narrative.audio" then
+		on_narrative_audio(self, payload)
+	elseif signal_name == "narrative.camera" then
+		on_narrative_camera(self, payload)
+	elseif signal_name == "narrative.sequence" then
+		if payload.id == "arrival" then
+			run_arrival_sequence(self, payload.external_id)
+		else
+			print("[GameKit][Bootstrap] unknown presentation sequence: " .. tostring(payload.id))
+			complete_sequence_external(self, payload.external_id)
+		end
+	elseif signal_name == "narrative.interaction" then
+		interaction.set_enabled(self.interaction_state, hash(payload.id), payload.enabled)
+	elseif signal_name == "narrative.fx" then
+		if payload.id == "screen_flash" then
+			game.service("fx").flash_screen(
+				payload.color or vmath.vector4(0.85, 0.92, 1, 1),
+				payload.duration
+			)
+		elseif payload.target_id then
+			game.service("fx").play(hash(payload.target_id), payload.id, payload)
+		else
+			game.service("fx").post_play(payload.id, payload)
+		end
+	else
+		game.emit("narrative.signal", {
+			name = signal_name,
+			payload = payload,
+		})
+	end
+end
+
+local function write_quick_save(self)
+	local saved, metadata_or_error = game.service("save").quick_save()
+	if saved then
+		self.can_continue = true
+		print("[GameKit][Bootstrap] quick save revision " .. metadata_or_error.revision)
+	else
+		print("[GameKit][Bootstrap] quick save failed: " .. tostring(metadata_or_error))
+	end
+	return saved
+end
+
+local function on_scene_unloaded(self, payload)
+	game.service("sequence").cancel_owner("scene." .. payload.scene, "scene_unloaded")
+	game.service("fx").cancel_owner("scene." .. payload.scene)
+	game.service("fx").post_clear()
+end
+
+local function on_scene_changed(self, payload)
+	finish_transition(self)
+	print("[GameKit][Bootstrap] scene changed to " .. payload.current)
+	if payload.current == "title" then
+		self.title_input_token = input.push_context(
+			self.input_state,
+			input.CONTEXT.MENU,
+			TITLE_OWNER
+		)
+		msg.post("gamekit_title:/title#gui", "title_model", {
+			can_continue = self.can_continue,
+		})
+		return
+	end
+
+	game.service("camera").set_active(payload.current)
+	if payload.current == "scene_b" then
+		local fx_api = game.service("fx")
+		local owner = "scene." .. payload.current
+		fx_api.light_register(hash("scene_b_magic_light"), {
+			space = "world",
+			position = vmath.vector3(480, 330, 0),
+			radius = 260,
+			color = vmath.vector4(0.55, 0.68, 1, 1),
+			intensity = 1.35,
+			falloff = 1.8,
+			priority = 10,
+			owner = owner,
+		})
+		fx_api.lighting_set({
+			amount = 0,
+			ambient_color = vmath.vector4(0.3, 0.35, 0.5, 1),
+			ambient_intensity = 0.38,
+		})
+		fx_api.lighting_play({
+			from = 0,
+			to = 0.72,
+			duration = 0.36,
+			owner = owner,
+		})
+	end
+	if self.pending_cancelled_sequence_external then
+		local external_id = self.pending_cancelled_sequence_external
+		self.pending_cancelled_sequence_external = nil
+		complete_sequence_external(self, external_id)
+	end
+
+	state.set(self.state_state, state.DOMAIN.GLOBAL, "current_scene", payload.current)
+	state.set(self.state_state, state.DOMAIN.SCENE, payload.current .. ".visited", true)
+
+	if self.pending_narrative_external then
+		local external_id = self.pending_narrative_external
+		self.pending_narrative_external = nil
+		local completed, completion_error = game.service("narrative").complete_external(external_id)
+		if not completed then
+			print("[GameKit][Bootstrap] external narrative wait failed: " .. tostring(completion_error))
+		end
+	elseif payload.current == "scene_a" and self.start_story_on_scene_a then
+		self.start_story_on_scene_a = false
+		local started, start_error = game.service("narrative").start("demo_chapter")
+		if not started then
+			print("[GameKit][Bootstrap] narrative start failed: " .. tostring(start_error))
+		else
+			write_quick_save(self)
+		end
+	end
+end
+
+local function on_input_action(self, payload)
+	if payload.pressed then
+		print(string.format(
+			"[GameKit][Bootstrap] input %s in %s",
+			payload.name,
+			payload.context
+		))
+	end
+	if scene.current(self.scene_state) == "title" then
+		msg.post("gamekit_title:/title#gui", "logical_input", {
+			name = payload.name,
+			pressed = payload.pressed,
+			x = payload.x,
+			y = payload.y,
+		})
+		return
+	end
+	if payload.name == "pause" and payload.pressed then
+		if screen.current(self.screen_state) then
+			close_pause(self)
+		else
+			open_pause(self)
+		end
+		return
+	end
+	if screen.current(self.screen_state) then
+		msg.post("#system_menu", "logical_input", {
+			name = payload.name,
+			pressed = payload.pressed,
+			x = payload.x,
+			y = payload.y,
+		})
+		return
+	end
+	if self.dialogue_input_token then
+		msg.post("#dialogue", "logical_input", {
+			name = payload.name,
+			pressed = payload.pressed,
+			x = payload.x,
+			y = payload.y,
+		})
+	end
+	if payload.name == "interact" and payload.pressed then
+		local activated, activation_error = interaction.activate_best(self.interaction_state, {
+			id = "player",
+			position = self.actor_position,
+			radius = 128,
+		})
+		if not activated then
+			print("[GameKit][Bootstrap] interact: " .. tostring(activation_error))
+		end
+	end
+end
+
+local function start_new_game(self)
+	release_title_context(self)
+	game.service("narrative").cancel()
+	state.reset_domain(self.state_state, state.DOMAIN.GLOBAL)
+	state.reset_domain(self.state_state, state.DOMAIN.SCENE)
+	state.reset_domain(self.state_state, state.DOMAIN.RUNTIME)
+	self.pending_narrative_external = nil
+	self.start_story_on_scene_a = true
+	request_scene(self, "scene_a")
+end
+
+local function continue_game(self)
+	local payload, metadata_or_error = save.load(self.save_state, "quick")
+	if not payload then
+		self.can_continue = false
+		msg.post("gamekit_title:/title#gui", "title_model", { can_continue = false })
+		print("[GameKit][Bootstrap] continue failed: " .. tostring(metadata_or_error))
+		return
+	end
+
+	release_title_context(self)
+	restore_save(self, payload)
+	print("[GameKit][Bootstrap] restored quick save revision " .. metadata_or_error.revision)
+	self.start_story_on_scene_a = false
+	request_scene(self, self.restored_scene_override or payload.current_scene)
+	self.restored_scene_override = nil
+end
+
+local function handle_ui_intent(self, intent)
+	play_ui_sound(self)
+	if intent == "new_game" and scene.current(self.scene_state) == "title" then
+		start_new_game(self)
+	elseif intent == "continue" and scene.current(self.scene_state) == "title" then
+		continue_game(self)
+	elseif intent == "resume" then
+		close_pause(self)
+	elseif intent == "settings" and screen.current(self.screen_state) == "pause" then
+		screen.show(self.screen_state, "settings", settings_model(self))
+	elseif intent == "settings_back" and screen.current(self.screen_state) == "settings" then
+		screen.hide(self.screen_state, "settings")
+	elseif intent == "toggle_mute" and screen.current(self.screen_state) == "settings" then
+		audio.set_muted(self.audio_state, not self.audio_state.muted)
+		screen.update_model(self.screen_state, "settings", settings_model(self))
+	elseif intent == "volume_down" and screen.current(self.screen_state) == "settings" then
+		audio.set_master_volume(self.audio_state, math.max(0, self.audio_state.master_volume - 0.1))
+		screen.update_model(self.screen_state, "settings", settings_model(self))
+	elseif intent == "volume_up" and screen.current(self.screen_state) == "settings" then
+		audio.set_master_volume(self.audio_state, math.min(1, self.audio_state.master_volume + 0.1))
+		screen.update_model(self.screen_state, "settings", settings_model(self))
+	end
+end
+
+local function handle_narrative_intent(self, message)
+	local narrative_api = game.service("narrative")
+	local accepted, narrative_error
+	if message.intent == "advance" then
+		accepted, narrative_error = narrative_api.advance()
+	elseif message.intent == "choose" then
+		accepted, narrative_error = narrative_api.choose(message.option_id)
+	elseif message.intent == "skip" then
+		accepted = narrative_api.skip()
+	end
+	if accepted == false and narrative_error then
+		print("[GameKit][Bootstrap] narrative intent failed: " .. tostring(narrative_error))
+	end
+	if narrative_api.phase() == "completed" then
+		write_quick_save(self)
+	end
+end
+
+local function activate_photo(self, instance, actor)
+	state.set(self.state_state, state.DOMAIN.SCENE, "scene_a.photo_examined", true)
+	game.emit("interaction.activated", {
+		id = instance.id,
+		kind = instance.kind,
+		actor = actor.id,
+	})
+	audio.play(self.audio_state, "magic", { owner = "interaction" })
+	return { examined = true }
+end
+
+local function activate_npc(self, instance, actor)
+	game.emit("interaction.activated", {
+		id = instance.id,
+		kind = instance.kind,
+		actor = actor.id,
+	})
+	return { npc = instance.id }
+end
+
+local function activate_door(self, instance, actor)
+	game.emit("interaction.activated", {
+		id = instance.id,
+		kind = instance.kind,
+		actor = actor.id,
+	})
+	request_scene(self, "scene_a")
+	return { destination = "scene_a" }
+end
+
+local function register_interaction_kinds(self)
+	interaction.register_kind(self.interaction_state, hash("photo"), {
+		activate = function(instance, actor)
+			return activate_photo(self, instance, actor)
+		end,
+	})
+	interaction.register_kind(self.interaction_state, hash("npc"), {
+		activate = function(instance, actor)
+			return activate_npc(self, instance, actor)
+		end,
+	})
+	interaction.register_kind(self.interaction_state, hash("door"), {
+		activate = function(instance, actor)
+			return activate_door(self, instance, actor)
+		end,
+	})
+end
+
+local function register_interaction_instance(self, message)
+	interaction.unregister(self.interaction_state, message.interaction_id)
+	interaction.register(self.interaction_state, {
+		id = message.interaction_id,
+		kind = message.kind,
+		position = message.position,
+		radius = message.radius,
+		priority = message.priority,
+		enabled = message.enabled,
+		owner = message.owner,
+	})
+end
+
+local function register_fx_target(self, message)
+	fx.unregister(self.fx_state, message.target_id)
+	fx.register(self.fx_state, message.target_id, {
+		url = message.url,
+		owner = message.owner,
+	})
+end
+
+local function run_integration_test(self)
+	if not self.integration_test_enabled then
+		return
+	end
+	local current_scene = scene.current(self.scene_state)
+	local waiting = self.narrative_state.runner.waiting
+	if self.integration_test_stage == 0
+		and current_scene == "title"
+		and self.scene_state.phase == "active"
+	then
+		print("[GameKit][Integration] start")
+		start_new_game(self)
+		self.integration_test_stage = 1
+	elseif self.integration_test_stage == 1
+		and current_scene == "scene_a"
+		and waiting
+		and waiting.kind == "say"
+	then
+		handle_narrative_intent(self, { intent = "advance" })
+		self.integration_test_stage = 2
+	elseif self.integration_test_stage == 2 and waiting and waiting.kind == "choice" then
+		handle_narrative_intent(self, { intent = "choose", option_id = "explore" })
+		self.integration_test_stage = 3
+	elseif self.integration_test_stage == 3 and waiting and waiting.kind == "say" then
+		handle_narrative_intent(self, { intent = "advance" })
+		self.integration_test_stage = 4
+	elseif self.integration_test_stage == 4
+		and current_scene == "scene_b"
+		and waiting
+		and waiting.kind == "say"
+	then
+		handle_narrative_intent(self, { intent = "advance" })
+		self.integration_test_stage = 5
+	elseif self.integration_test_stage == 5
+		and game.service("narrative").phase() == "completed"
+	then
+		assert(open_pause(self), "integration test could not open pause")
+		self.integration_test_stage = 6
+	elseif self.integration_test_stage == 6 and screen.current(self.screen_state) == "pause" then
+		handle_ui_intent(self, "settings")
+		self.integration_test_stage = 7
+	elseif self.integration_test_stage == 7 and screen.current(self.screen_state) == "settings" then
+		handle_ui_intent(self, "toggle_mute")
+		handle_ui_intent(self, "volume_down")
+		handle_ui_intent(self, "settings_back")
+		handle_ui_intent(self, "resume")
+		assert(write_quick_save(self), "integration test could not save")
+		request_scene(self, "title")
+		self.integration_test_stage = 8
+	elseif self.integration_test_stage == 8
+		and current_scene == "title"
+		and self.scene_state.phase == "active"
+	then
+		continue_game(self)
+		self.integration_test_stage = 9
+	elseif self.integration_test_stage == 9
+		and current_scene == "scene_b"
+		and self.scene_state.phase == "active"
+	then
+		assert(
+			state.get(self.state_state, state.DOMAIN.GLOBAL, "narrative.variables.explored") == true,
+			"integration test did not restore narrative variables"
+		)
+		assert(game.service("narrative").phase() == "completed", "integration test did not restore narrative phase")
+		assert(self.audio_state.muted == true, "integration test did not restore audio settings")
+		assert(
+			game.service("fx").model(hash("scene_b_character")).dissolve == 0,
+			"integration test did not register restored scene FX target"
+		)
+		assert(game.service("fx").post_model().active == false, "integration test left post FX active")
+		assert(
+			game.service("fx").lighting_model().settings.z == 1,
+			"integration test did not replace scene-owned lighting"
+		)
+		self.integration_test_enabled = false
+		print("[GameKit][Integration] vertical slice passed")
+		if self.fx_benchmark_enabled then
+			fx_benchmark.start(self.fx_benchmark_state, game.service("fx"))
+		end
+	end
+end
+
+local function start_library_benchmark(self)
+	self.library_benchmark_enabled = sys.get_config_int("gamekit.library_benchmark", 0) == 1
+	if not self.library_benchmark_enabled then
+		return
+	end
+	collectgarbage("collect")
+	self.library_benchmark_start_cpu = os.clock()
+	self.library_benchmark_start_lua_kb = collectgarbage("count")
+	self.library_benchmark_start_memory_bytes = profiler.get_memory_usage()
+end
+
+local function finish_library_benchmark(self)
+	if not self.library_benchmark_enabled then
+		return
+	end
+	collectgarbage("collect")
+	local elapsed_ms = (os.clock() - self.library_benchmark_start_cpu) * 1000
+	local lua_kb = collectgarbage("count")
+	local memory_bytes = profiler.get_memory_usage()
+	print(string.format(
+		"[GameKit][LibraryBenchmark] init_cpu_ms=%.3f lua_before_kb=%.3f lua_after_kb=%.3f lua_delta_kb=%.3f memory_before_bytes=%d memory_after_bytes=%d memory_delta_bytes=%d",
+		elapsed_ms,
+		self.library_benchmark_start_lua_kb,
+		lua_kb,
+		lua_kb - self.library_benchmark_start_lua_kb,
+		self.library_benchmark_start_memory_bytes,
+		memory_bytes,
+		memory_bytes - self.library_benchmark_start_memory_bytes
+	))
+	if sys.get_config_int("gamekit.library_benchmark_exit", 0) == 1 then
+		timer.delay(0.1, false, function()
+			msg.post("@system:", "exit", { code = 0 })
+		end)
+	end
+end
+
+function init(self)
+	print("[GameKit][Bootstrap] init")
+	core_test.run()
+	foundation_test.run()
+	narrative_test.run()
+	presentation_test.run()
+	start_library_benchmark(self)
+	self.pending_narrative_external = nil
+	self.pending_cancelled_sequence_external = nil
+	self.active_sequence_externals = {}
+	self.restored_scene_override = nil
+	self.start_story_on_scene_a = false
+	self.actor_position = vmath.vector3(480, 320, 0)
+	self.fx_benchmark_enabled = sys.get_config_int("gamekit.fx_benchmark", 0) == 1
+	self.fx_benchmark_state = fx_benchmark.new()
+	self.integration_test_enabled = sys.get_config_int("gamekit.integration_test", 0) == 1
+		or self.fx_benchmark_enabled
+	self.editor_scene = sys.get_config_string("gamekit.editor_scene", "")
+	self.integration_test_stage = 0
+	self.input_state = input.new()
+	self.sequence_state = sequence.new()
+	self.audio_state = audio.new()
+	audio.register_clip(self.audio_state, "ui_select", {
+		url = msg.url("main:/audio#ui_select"),
+		category = audio.CATEGORY.UI,
+	})
+	audio.register_clip(self.audio_state, "magic", {
+		url = msg.url("main:/audio#magic"),
+		category = audio.CATEGORY.SFX,
+	})
+	self.camera_state = camera.new()
+	camera.register(self.camera_state, "scene_a", {
+		adapter_id = hash("/camera"),
+		object_url = msg.url("gamekit_scene_a:/camera#bridge"),
+		position = vmath.vector3(480, 320, 0),
+		zoom = 1,
+	})
+	camera.register(self.camera_state, "scene_b", {
+		adapter_id = hash("/camera"),
+		object_url = msg.url("gamekit_scene_b:/camera#bridge"),
+		position = vmath.vector3(480, 320, 0),
+		zoom = 1,
+	})
+	self.interaction_state = interaction.new()
+	register_interaction_kinds(self)
+	self.screen_state = screen.new({
+		push_input_context = function(context_name, owner)
+			return input.push_context(self.input_state, context_name, owner)
+		end,
+		pop_input_context = function(token, owner)
+			return input.pop_context(self.input_state, token, owner)
+		end,
+	})
+	screen.register(self.screen_state, "pause", {
+		url = msg.url("#system_menu"),
+		context = input.CONTEXT.MENU,
+		modal = true,
+	})
+	screen.register(self.screen_state, "settings", {
+		url = msg.url("#system_menu"),
+		context = input.CONTEXT.MENU,
+		modal = true,
+	})
+	self.localization_state = localization.new({
+		languages = {
+			{ id = "en", path = english },
+		},
+		initial_language = "en",
+	})
+	self.transition_state = transition.new({
+		gui_url = msg.url("#transition"),
+		duration = 0.25,
+	})
+	self.fx_state = fx.new({
+		sequence_state = self.sequence_state,
+		screen_url = msg.url("#transition"),
+		world_to_screen = function(position)
+			return camera.world_to_screen(self.camera_state, position)
+		end,
+		viewport_size = function()
+			return window.get_size()
+		end,
+	})
+	self.state_state = state.new({
+		track_play_time = true,
+		defaults = {
+			global = { play_time = 0 },
+			scene = {},
+			runtime = {},
+		},
+	})
+	self.scene_state = scene.new({
+		title = msg.url("#title_proxy"),
+		scene_a = msg.url("#scene_a_proxy"),
+		scene_b = msg.url("#scene_b_proxy"),
+	}, {
+		transition = transition.adapter(self.transition_state),
+	})
+	self.narrative_context = narrative_context.new({
+		on_set = function(variable_name, value)
+			on_narrative_set(self, variable_name, value)
+		end,
+		on_signal = function(signal_name, payload)
+			on_narrative_signal(self, signal_name, payload)
+		end,
+		on_present = function(presentation)
+			show_dialogue(self, presentation)
+		end,
+		on_clear = function()
+			hide_dialogue(self)
+		end,
+	})
+	self.narrative_state = narrative.new({
+		context = self.narrative_context,
+		dependencies = {
+			"localization",
+			"state",
+			"scene",
+			"input",
+			"audio",
+			"camera",
+			"sequence",
+			"interaction",
+			"fx",
+		},
+		has_localization = function(text_key)
+			return localization.has(self.localization_state, text_key)
+		end,
+	})
+	scene_command.register(self.narrative_state)
+	presentation_commands.register(self.narrative_state)
+	narrative.register_story(self.narrative_state, demo_story)
+	self.save_state = save.new({
+		application_id = "defold_gamekit",
+		file_prefix = "gamekit",
+		game_version = sys.get_config_string("project.version", "0.6.0"),
+		current_version = 1,
+		dependencies = { "state", "scene", "narrative", "audio" },
+		capture = function()
+			return capture_save(self)
+		end,
+		restore = function(payload)
+			restore_save(self, payload)
+		end,
+		validate_payload = validate_game_payload,
+	})
+
+	game.init({
+		services = {
+			localization.service(self.localization_state),
+			input.service(self.input_state),
+			state.service(self.state_state),
+			transition.service(self.transition_state),
+			sequence.service(self.sequence_state),
+			fx.service(self.fx_state),
+			audio.service(self.audio_state),
+			camera.service(self.camera_state),
+			interaction.service(self.interaction_state),
+			screen.service(self.screen_state),
+			scene.service(self.scene_state),
+			narrative.service(self.narrative_state),
+			save.service(self.save_state),
+		},
+	})
+	self.scene_changed_token = game.on("scene.changed", function(payload)
+		on_scene_changed(self, payload)
+	end)
+	self.scene_unloaded_token = game.on("scene.unloaded", function(payload)
+		on_scene_unloaded(self, payload)
+	end)
+	self.input_action_token = game.on("input.action", function(payload)
+		on_input_action(self, payload)
+	end)
+	game.start()
+	finish_library_benchmark(self)
+	msg.post(".", "acquire_input_focus")
+	self.gameplay_input_token = input.push_context(
+		self.input_state,
+		input.CONTEXT.GAMEPLAY,
+		GAMEPLAY_OWNER
+	)
+
+	self.can_continue = game.service("save").metadata("quick") ~= nil
+	if self.editor_scene ~= "" then
+		assert(
+			self.editor_scene == "scene_a" or self.editor_scene == "scene_b",
+			"unknown gamekit.editor_scene: " .. self.editor_scene
+		)
+		print("[GameKit][Bootstrap] editor scene launch " .. self.editor_scene)
+		request_scene(self, self.editor_scene)
+	else
+		request_scene(self, "title")
+	end
+end
+
+function final(self)
+	msg.post(".", "release_input_focus")
+	if self.fx_benchmark_enabled then
+		profiler.enable(false)
+	end
+	if game.is_initialized() then
+		game.off(self.input_action_token)
+		game.off(self.scene_unloaded_token)
+		game.off(self.scene_changed_token)
+		game.shutdown()
+	end
+	print("[GameKit][Bootstrap] final")
+end
+
+function update(self, dt)
+	game.update(dt)
+	run_integration_test(self)
+	fx_benchmark.update(self.fx_benchmark_state, dt)
+end
+
+function on_message(self, message_id, message, sender)
+	if transition.on_message(self.transition_state, message_id, message) then
+		return
+	end
+	if message_id == UI_INTENT then
+		handle_ui_intent(self, message.intent)
+		return
+	end
+	if message_id == NARRATIVE_INTENT then
+		handle_narrative_intent(self, message)
+		return
+	end
+	if message_id == INTERACTION_REGISTER then
+		register_interaction_instance(self, message)
+		return
+	end
+	if message_id == INTERACTION_UNREGISTER then
+		interaction.unregister(self.interaction_state, message.interaction_id)
+		return
+	end
+	if message_id == FX_REGISTER then
+		register_fx_target(self, message)
+		return
+	end
+	if message_id == FX_UNREGISTER then
+		fx.unregister(self.fx_state, message.target_id)
+		return
+	end
+	scene.on_message(self.scene_state, message_id, sender)
+end
+
+function on_input(self, action_id, action)
+	local recognized = input.on_input(self.input_state, action_id, action)
+	return recognized
+end
